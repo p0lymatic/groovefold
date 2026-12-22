@@ -157,6 +157,6 @@ All admins can permanently delete any file or entire folder under this root via 
 
 ### Updating the interface
 
-With SERVE_STATIC=1 (the Docker default), select **Админ → Система → Обновить из GitHub**. The server downloads the UI assets from public on the main branch of p0lymatic/groovefold. The page reloads, interrupting playback. Other users see the changes on reload. Server API changes require a full installation update.
+With SERVE_STATIC=1 (the Docker default), select **Админ → Обновить UI из GitHub**. The server downloads the UI assets from public on the main branch of p0lymatic/groovefold. The page reloads, interrupting playback. Other users see the changes on reload. Server API changes require a full installation update.
 
 The server stores ui.json beside SESSION_FILE (in /data by default with Docker) or in ~/.groovefold. To restore the bundled UI, rename ui.json and restart Groovefold. Changes to the bundled UI invalidate the cache.

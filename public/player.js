@@ -1590,7 +1590,7 @@ async function viewAdmin(seq) {
     ['system', 'Система'],
   ];
   let html = heading('Администрирование',
-    `${btn('scanQuick', 'refresh-cw', 'Быстрое сканирование', '', 'Скан', 'secondary')}${btn('scanFull', 'hard-drive', 'Полное сканирование', '', 'Полный скан', 'secondary')}`
+    `${btn('updateUi', 'refresh-cw', 'Обновить интерфейс и перезагрузить страницу', '', 'Обновить UI из GitHub', 'secondary')}${btn('scanQuick', 'refresh-cw', 'Быстрое сканирование', '', 'Скан', 'secondary')}${btn('scanFull', 'hard-drive', 'Полное сканирование', '', 'Полный скан', 'secondary')}`
   );
   html += `<div class="toolbar"><div class="tabs">${tabs.map(([k, l]) => `<button type="button" class="${state.adminTab === k ? 'active' : ''}" data-act="adminTab" data-val="${k}">${l}</button>`).join('')}</div></div>`;
 
@@ -1651,9 +1651,6 @@ async function viewAdmin(seq) {
       nd('library').catch(() => []),
     ]);
     if (seq !== state.serial) return null;
-    if (state.config.uiUpdate) {
-      html += heading('Интерфейс Groovefold', btn('updateUi', 'refresh-cw', 'Загрузить из GitHub и перезагрузить страницу', '', 'Обновить из GitHub', 'secondary'));
-    }
     html += heading('Библиотеки') + `<div class="data-list" style="margin-bottom:24px">` + (libs || []).map(l => `<div class="data-row">
       ${icon('hard-drive')}
       <div class="grow"><b>${esc(l.name)}</b><small>${esc(l.path)} · ${l.totalSongs || 0} тр. · ${l.totalAlbums || 0} альб.</small></div>
@@ -2356,6 +2353,9 @@ document.addEventListener('click', safe(async e => {
     const label = b.innerHTML;
     b.textContent = 'Загрузка…';
     try {
+      const config = await api('config');
+      if (config.uiUpdate === false) return notify('Для обновления UI включите SERVE_STATIC=1 на сервере');
+      if (!config.uiUpdate) return notify('Сначала обновите сервер Groovefold. Эта версия не поддерживает обновление UI');
       await api('admin/ui', {}, true);
       location.reload();
     } finally {
