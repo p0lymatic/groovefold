@@ -18,8 +18,7 @@ const store = localStorage;
 const themes = {
   spotify: ['Spotify', '#29df77'],
   deezer: ['Deezer', '#b48eff'],
-  apple: ['Apple Music', '#d62845'],
-  'apple-dark': ['Apple Music Dark', '#ff5269']
+  apple: ['Apple Music', '#d62845']
 };
 
 const prefGet = (k, legacy, def) => store.getItem(k) ?? (legacy ? store.getItem(legacy) : null) ?? def;
@@ -106,12 +105,15 @@ function setRangePct(el, pct) {
 const desktop = matchMedia('(min-width: 721px)');
 function positionHeader() {
   const header = document.querySelector('#app header');
-  const target = desktop.matches && document.documentElement.matches('[data-theme|=apple]') ? $('nav') : main;
+  const target = desktop.matches && document.documentElement.matches('[data-theme=apple]') ? $('nav') : main;
   if (header.nextElementSibling !== target) target.before(header);
 }
 desktop.addEventListener('change', positionHeader);
 
-function applyTheme(key) {
+function applyTheme(key, mode = prefGet('gfMode', null, key === 'apple' ? 'light' : 'dark')) {
+  if (key === 'apple-dark') key = 'apple';
+  document.documentElement.dataset.mode = mode;
+  prefSet('gfMode', mode);
   if (!Object.hasOwn(themes, key)) key = 'spotify';
   document.documentElement.dataset.theme = key;
   positionHeader();
@@ -119,14 +121,18 @@ function applyTheme(key) {
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) metaTheme.content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
   document.querySelectorAll('.switch').forEach(el => {
-    el.innerHTML = Object.entries(themes).map(([k, [name, color]]) =>
+    if (!el.children.length) el.innerHTML = Object.entries(themes).map(([k, [name, color]]) =>
       `<button type="button" aria-pressed="${k === key}" data-act="theme" data-val="${k}" style="--dot:${color}">${name}</button>`
-    ).join('');
+    ).join('') + '<button type="button" class="mode-toggle" role="switch" data-act="mode">Светлый режим</button>';
+    for (const button of el.querySelectorAll('[data-act="theme"]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.val === key));
+    }
+    el.querySelector('.mode-toggle').setAttribute('aria-checked', String(mode === 'light'));
   });
   let paths = '';
   for (let i = 0; i < 42; i++) {
     const y = 125 + i * 6;
-    paths += key === 'apple' || key === 'apple-dark'
+    paths += key === 'apple'
       ? `<ellipse cx="${100 + i * 5}" cy="275" rx="96" ry="155" transform="rotate(${i - 25} 200 275)"/>`
       : key === 'deezer'
         ? `<path d="M${10 + i * 9.4} 405V${215 + 80 * Math.sin(i * 0.22) + 30 * Math.cos(i * 0.51)}" stroke-width="6"/>`
@@ -2177,7 +2183,7 @@ async function openIntegrations() {
 $('settings').onclick = () => {
   dialog('Настройки', `
     <p>Оформление</p>
-    <div class="switch" role="group"></div>
+    <div class="switch" role="group" aria-label="Оформление"></div>
     <label>Качество со следующего трека
       <select id="rateSel">
         <option value="raw">Оригинал</option>
@@ -2233,6 +2239,8 @@ document.addEventListener('click', safe(async e => {
   const { act, val } = b.dataset;
   const s = state.songs[Number(val)];
 
+  if (act === 'mode') return applyTheme(document.documentElement.dataset.theme,
+    document.documentElement.dataset.mode === 'light' ? 'dark' : 'light');
   if (act === 'theme') return applyTheme(val);
   if (act === 'go') return go(val);
   if (act === 'refreshLive') return checkActivityDot();

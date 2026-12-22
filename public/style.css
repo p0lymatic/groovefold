@@ -58,8 +58,37 @@
   --bottom: 88px;
 }
 
-[data-theme=apple] {
+[data-mode=light] {
   color-scheme: light;
+  --bg: #fff;
+  --surface: #f2f4f3;
+  --raised: #fff;
+  --nav: #f6f7f6;
+  --bar: #fafbfa;
+  --fg: #171a18;
+  --secondary: #505854;
+  --muted: #646d68;
+  --accent: #08783e;
+  --accent-ink: #fff;
+  --line: rgb(20 24 22 / 10%);
+  --line-strong: rgb(20 24 22 / 19%);
+  --hover: rgb(20 24 22 / 6%);
+  --pos: #08783e;
+  --neg: #bf2638;
+}
+
+[data-theme=deezer][data-mode=light] {
+  --bg: #fcfbff;
+  --surface: #f1eef8;
+  --nav: #f6f4fb;
+  --bar: #f8f6ff;
+  --fg: #211a30;
+  --secondary: #554c67;
+  --muted: #706582;
+  --accent: #7132c5;
+}
+
+[data-theme=apple][data-mode=light] {
   --bg: #fafafa;
   --surface: #f2f2f4;
   --raised: #ffffff;
@@ -78,7 +107,7 @@
   --stripe: rgba(24, 24, 27, 0.025);
 }
 
-[data-theme=apple-dark] {
+[data-theme=apple][data-mode=dark] {
   --bg: #1c1c1e;
   --surface: #2c2c2e;
   --raised: #3a3a3c;
@@ -92,7 +121,7 @@
   --stripe: rgba(255, 255, 255, 0.035);
 }
 
-[data-theme|=apple] {
+[data-theme=apple] {
   --r-ctl: 8px;
   --r-card: 12px;
   --r-panel: 16px;
@@ -304,7 +333,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; m
 
 .switch {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: 1fr 1fr 1.4fr;
   gap: 4px;
   padding: 4px;
   border-radius: var(--r-card);
@@ -319,7 +348,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; m
   color: var(--secondary);
   gap: 6px;
 }
-.switch button::before {
+.switch button[data-act=theme]::before {
   content: '';
   height: 8px;
   width: 8px;
@@ -330,6 +359,23 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; m
   color: var(--fg);
   background: var(--raised);
   box-shadow: inset 0 1px 0 var(--line);
+}
+
+.switch .mode-toggle {
+  grid-column: 1 / -1;
+  justify-content: space-between;
+  padding: 8px 10px;
+  color: var(--fg);
+}
+.mode-toggle::after {
+  content: '';
+  width: 38px;
+  height: 22px;
+  border-radius: 12px;
+  background: radial-gradient(circle at 11px center, white 8px, transparent 9px) var(--muted);
+}
+.mode-toggle[aria-checked=true]::after {
+  background: radial-gradient(circle at 27px center, white 8px, transparent 9px) var(--accent);
 }
 
 /* Login Gatefold Vinyl */
@@ -1410,7 +1456,7 @@ pre.raw-tags {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
   animation: toast-in var(--t-mid) var(--ease) both;
 }
-[data-theme|=apple] #notice { bottom: 24px; }
+[data-theme=apple] #notice { bottom: 24px; }
 @keyframes toast-in {
   from { opacity: 0; transform: translate(-50%, 8px); }
   to { opacity: 1; transform: translate(-50%, 0); }
@@ -1427,30 +1473,30 @@ pre.raw-tags {
 [data-theme=deezer] #play { background: var(--accent); color: var(--accent-ink); }
 [data-theme=deezer] .feature { flex-direction: row-reverse; justify-content: space-between; }
 
-[data-theme|=apple] footer {
+[data-theme=apple] footer {
   top: 0;
   bottom: auto;
   height: 76px;
   border-top: 0;
   border-bottom: 1px solid var(--line);
 }
-[data-theme|=apple] .controls { grid-column: 1; grid-row: 1; }
-[data-theme|=apple] .now {
+[data-theme=apple] .controls { grid-column: 1; grid-row: 1; }
+[data-theme=apple] .now {
   grid-column: 2;
   background: var(--surface);
   border: 1px solid var(--line);
   padding: 4px 12px;
   border-radius: var(--r-ctl);
 }
-[data-theme|=apple] .feature {
+[data-theme=apple] .feature {
   background: none;
   border: 0;
   border-bottom: 1px solid var(--line);
   border-radius: 0;
   padding: 8px 0 28px;
 }
-[data-theme|=apple] .track:nth-child(even) { background: var(--stripe); }
-[data-theme|=apple] .track.current { background: var(--surface); }
+[data-theme=apple] .track:nth-child(even) { background: var(--stripe); }
+[data-theme=apple] .track.current { background: var(--surface); }
 
 @media (min-width: 1080px) {
   [data-theme=deezer] #app {
@@ -1552,7 +1598,7 @@ pre.raw-tags {
     border-radius: 0;
   }
   nav button.active { background: none; box-shadow: none; color: var(--accent); }
-  footer, [data-theme|=apple] footer {
+  footer, [data-theme=apple] footer {
     top: auto;
     bottom: calc(60px + env(safe-area-inset-bottom));
     height: 72px;
@@ -1562,7 +1608,7 @@ pre.raw-tags {
     border-top: 1px solid var(--line);
     border-bottom: 0;
   }
-  .now, [data-theme|=apple] .now { flex: 1; background: none; border: 0; padding: 0; gap: 4px; }
+  .now, [data-theme=apple] .now { flex: 1; background: none; border: 0; padding: 0; gap: 4px; }
   .now .cover { width: 40px; height: 40px; }
   #trackInfo, #shuffle, #repeat, #mute, #lyricsBtn, .timeline time { display: none; }
   .transport { gap: 2px; }
@@ -1573,7 +1619,7 @@ pre.raw-tags {
   .track, .track.compact, .track.pl-row { grid-template-columns: minmax(0, 1fr) 32px 32px; gap: 4px; }
   .track .idx, .track time, .track .albumname, .track .plays, .track .stars, .track .row-ops { display: none; }
   #drawer { width: 100vw; top: 0; bottom: calc(60px + env(safe-area-inset-bottom)); }
-  #notice, [data-theme|=apple] #notice { bottom: calc(144px + env(safe-area-inset-bottom)); }
+  #notice, [data-theme=apple] #notice { bottom: calc(144px + env(safe-area-inset-bottom)); }
   .kv-grid { grid-template-columns: 1fr; gap: 2px; }
   .kv-grid dt { margin-top: 8px; }
 }
@@ -1650,19 +1696,19 @@ nav button.active .soulMark { color: var(--accent); }
 /* Apple Music library */
 .apple-picks { display: none; }
 .home-shelves > section + section { margin-top: 28px; }
-[data-theme|=apple] {
+[data-theme=apple] {
   --r-card: 9px;
   --r-ctl: 6px;
 }
-[data-theme|=apple] .apple-picks { display: block; }
-[data-theme|=apple] .apple-picks + .feature { display: none; }
+[data-theme=apple] .apple-picks { display: block; }
+[data-theme=apple] .apple-picks + .feature { display: none; }
 .apple-picks h1 { font-size: 32px; font-weight: 700; margin-bottom: 20px; }
-[data-theme|=apple] :is(.apple-picks, .home-shelves) h2 {
+[data-theme=apple] :is(.apple-picks, .home-shelves) h2 {
   font-size: 17px;
   font-weight: 650;
   letter-spacing: -.02em;
 }
-.pick-row, [data-theme|=apple] .home-shelves .grid {
+.pick-row, [data-theme=apple] .home-shelves .grid {
   display: grid;
   grid-auto-flow: column;
   grid-template-columns: none;
@@ -1698,34 +1744,34 @@ nav button.active .soulMark { color: var(--accent); }
 }
 .pick-row small { color: #fffe; font-size: 12px; }
 .pick-row b { color: white; font-weight: 650; }
-[data-theme|=apple] .home-shelves { display: flex; flex-direction: column; }
-[data-theme|=apple] .home-shelves > section { margin-top: 30px; min-width: 0; }
-[data-theme|=apple] .home-shelves .played { order: -1; }
-[data-theme|=apple] .home-shelves .head { margin: 0 0 8px; }
-[data-theme|=apple] .tile .cover-wrap { margin-bottom: 5px; }
-[data-theme|=apple] .tile :is(b, small) { font-size: 13px; line-height: 1.25; }
+[data-theme=apple] .home-shelves { display: flex; flex-direction: column; }
+[data-theme=apple] .home-shelves > section { margin-top: 30px; min-width: 0; }
+[data-theme=apple] .home-shelves .played { order: -1; }
+[data-theme=apple] .home-shelves .head { margin: 0 0 8px; }
+[data-theme=apple] .tile .cover-wrap { margin-bottom: 5px; }
+[data-theme=apple] .tile :is(b, small) { font-size: 13px; line-height: 1.25; }
 
 @media (min-width: 721px) {
-  [data-theme|=apple] {
+  [data-theme=apple] {
     --top: 62px;
     --side: clamp(210px, 20vw, 276px);
     --gap: clamp(12px, 1.35vw, 22px);
   }
-  [data-theme|=apple] main { padding: 32px clamp(22px, 2.7vw, 48px) 64px; }
-  [data-theme|=apple] aside:not(#drawer) {
+  [data-theme=apple] main { padding: 32px clamp(22px, 2.7vw, 48px) 64px; }
+  [data-theme=apple] aside:not(#drawer) {
     margin-top: calc(-1 * var(--top));
     padding: 0 9px 10px;
     gap: 10px;
   }
-  [data-theme|=apple] aside .brand {
+  [data-theme=apple] aside .brand {
     padding-left: 40px;
     min-height: 44px;
     font-size: 14px;
     font-weight: 500;
   }
-  [data-theme|=apple] aside .brand svg { width: 16px; height: 16px; }
+  [data-theme=apple] aside .brand svg { width: 16px; height: 16px; }
   aside header { display: contents; }
-  [data-theme|=apple] aside:not(#drawer) { position: relative; }
+  [data-theme=apple] aside:not(#drawer) { position: relative; }
   aside #back { position: absolute; top: 5px; left: 8px; }
   aside .search { height: 31px; flex-shrink: 0; background: var(--bg); }
   aside .search-hint { display: none; }
@@ -1740,20 +1786,20 @@ nav button.active .soulMark { color: var(--accent); }
   }
   aside #settings { order: -1; flex: 1; min-width: 0; justify-content: flex-start; }
   aside .follow-pill { flex-basis: 100%; }
-  [data-theme|=apple] :is(nav, #lists) button {
+  [data-theme=apple] :is(nav, #lists) button {
     font-size: 13px;
     min-height: 32px;
     height: 34px;
     color: var(--fg);
     font-weight: 400;
   }
-  [data-theme|=apple] :is(nav, #lists) button svg { width: 16px; height: 16px; color: inherit; }
-  [data-theme|=apple] :is(nav, #lists) button.active {
+  [data-theme=apple] :is(nav, #lists) button svg { width: 16px; height: 16px; color: inherit; }
+  [data-theme=apple] :is(nav, #lists) button.active {
     background: var(--hover);
     box-shadow: inset 3px 0 var(--accent);
   }
-  [data-theme|=apple] #lists { min-height: 100px; }
-  [data-theme|=apple] footer {
+  [data-theme=apple] #lists { min-height: 100px; }
+  [data-theme=apple] footer {
     left: var(--side);
     height: var(--top);
     padding: 0 12px;
@@ -1761,11 +1807,11 @@ nav button.active .soulMark { color: var(--accent); }
     grid-template-columns: minmax(166px, 1fr) minmax(0, 1.6fr) minmax(116px, 1fr);
     grid-template-rows: 1fr;
   }
-  [data-theme|=apple] .controls { display: contents; }
-  [data-theme|=apple] .transport { grid-area: 1 / 1; gap: 0; }
-  [data-theme|=apple] footer #play { background: none; color: var(--fg); width: 34px; }
-  [data-theme|=apple] .transport :is(#prev, #next) svg { fill: currentColor; }
-  [data-theme|=apple] .now {
+  [data-theme=apple] .controls { display: contents; }
+  [data-theme=apple] .transport { grid-area: 1 / 1; gap: 0; }
+  [data-theme=apple] footer #play { background: none; color: var(--fg); width: 34px; }
+  [data-theme=apple] .transport :is(#prev, #next) svg { fill: currentColor; }
+  [data-theme=apple] .now {
     grid-area: 1 / 2;
     height: 48px;
     padding: 0;
@@ -1773,21 +1819,21 @@ nav button.active .soulMark { color: var(--accent); }
     border-radius: 4px;
     background: var(--bg);
   }
-  [data-theme|=apple] #showAlbum { gap: 4px; }
-  [data-theme|=apple] #showAlbum .cover { width: 46px; height: 46px; border-radius: 3px 0 0 3px; }
-  [data-theme|=apple] #showAlbum .label { flex: 1; }
-  [data-theme|=apple] #showAlbum :is(b, small) { text-align: center; font-size: 12px; line-height: 1.2; }
-  [data-theme|=apple] .now button:not(#showAlbum) { width: 26px; padding: 4px; }
-  [data-theme|=apple] .timeline {
+  [data-theme=apple] #showAlbum { gap: 4px; }
+  [data-theme=apple] #showAlbum .cover { width: 46px; height: 46px; border-radius: 3px 0 0 3px; }
+  [data-theme=apple] #showAlbum .label { flex: 1; }
+  [data-theme=apple] #showAlbum :is(b, small) { text-align: center; font-size: 12px; line-height: 1.2; }
+  [data-theme=apple] .now button:not(#showAlbum) { width: 26px; padding: 4px; }
+  [data-theme=apple] .timeline {
     grid-area: 1 / 2;
     align-self: end;
     margin: 0 2px 6px 47px;
     z-index: 1;
   }
-  [data-theme|=apple] .timeline time { display: none; }
-  [data-theme|=apple] .timeline:has(#seek[hidden]) { justify-content: flex-end; align-self: center; margin: 0 52px 0 0; pointer-events: none; }
-  [data-theme|=apple] .timeline #seek { height: 3px; margin: 0; }
-  [data-theme|=apple] .extras { grid-area: 1 / 3; justify-content: center; }
-  [data-theme|=apple] #mute { order: -2; }
-  [data-theme|=apple] #volume { order: -1; flex: 0 1 74px; }
+  [data-theme=apple] .timeline time { display: none; }
+  [data-theme=apple] .timeline:has(#seek[hidden]) { justify-content: flex-end; align-self: center; margin: 0 52px 0 0; pointer-events: none; }
+  [data-theme=apple] .timeline #seek { height: 3px; margin: 0; }
+  [data-theme=apple] .extras { grid-area: 1 / 3; justify-content: center; }
+  [data-theme=apple] #mute { order: -2; }
+  [data-theme=apple] #volume { order: -1; flex: 0 1 74px; }
 }
