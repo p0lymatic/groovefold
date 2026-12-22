@@ -152,3 +152,9 @@ Groovefold is licensed under the [GNU Affero General Public License v3.0](LICENS
 Disabled by default. Set `MUSIC_ROOT=/music` in .env and uncomment the Groovefold bind mount `/path/to/your/music:/music:rw` with the actual Navidrome music directory. Outside Docker use Linux, Python 3.11+ and an absolute MUSIC_ROOT environment variable. Grant the player write access to directories. Navidrome can keep its read-only mount.
 
 All admins can permanently delete any file or entire folder under this root via **Админ → Файлы**. Mount only music and keep backups. Editing MP3, FLAC, Ogg Vorbis, Opus and M4A tags needs room for a temporary copy. The player requests a Navidrome scan after changes.
+
+### Updating the interface
+
+With SERVE_STATIC=1 (the Docker default), select **Админ → Система → Обновить из GitHub**. The server downloads the UI assets from public on the main branch of p0lymatic/groovefold. The page reloads, interrupting playback. Other users see the changes on reload. Server API changes require a full installation update.
+
+The server stores ui.json beside SESSION_FILE (in /data by default with Docker) or in ~/.groovefold. To restore the bundled UI, rename ui.json and restart Groovefold. Changes to the bundled UI invalidate the cache.

@@ -266,6 +266,7 @@ def _public_config():
         "registerUrl": REGISTER_URL,
         "registerLabel": REGISTER_LABEL,
         "appName": "Groovefold",
+        "uiUpdate": SERVE_STATIC,
     }
 
 
@@ -548,8 +549,101 @@ async def static_headers(req, handler):
     return resp
 
 
-async def index_handler(_req):
-    return web.FileResponse(STATIC_DIR / "index.html")
+UI_FILES = {
+    "index.html": "text/html", "player.js": "text/javascript",
+    "icons.js": "text/javascript", "style.css": "text/css",
+    "icon.svg": "image/svg+xml", "soulseek.svg": "image/svg+xml",
+    "lucide-license.txt": "text/plain",
+}
+UI_CACHE = (Path(SESSION_FILE).parent if SESSION_FILE else Path.home() / ".groovefold") / "ui.json"
+UI_REPO = "p0lymatic/groovefold"
+
+
+def bundled_version():
+    import hashlib
+    digest = hashlib.sha256()
+    for name in UI_FILES:
+        path = STATIC_DIR / name
+        if path.is_file():
+            digest.update(path.read_bytes())
+    return digest.hexdigest()
+
+
+def load_ui():
+    try:
+        bundle = json.loads(UI_CACHE.read_text())
+        if bundle["base"] == bundled_version() and all(
+            isinstance(bundle["files"][name], str) and bundle["files"][name] for name in UI_FILES
+        ):
+            return bundle["files"]
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return {}
+
+
+async def ui_asset(req):
+    name = req.path[1:] or "index.html"
+    files = req.app["ui"]["files"]
+    if name in files:
+        return web.Response(text=files[name], content_type=UI_FILES[name],
+                            headers={"Cache-Control": "no-cache"})
+    return web.FileResponse(STATIC_DIR / name)
+
+
+async def github_text(client, url, accept):
+    async with client.get(url, headers={"Accept": accept}, allow_redirects=False,
+                          timeout=ClientTimeout(total=15)) as response:
+        if response.status != 200:
+            raise ValueError
+        data = bytearray()
+        async for chunk in response.content.iter_chunked(65536):
+            data.extend(chunk)
+            if len(data) > 2_000_000:
+                raise ValueError
+        if not data.strip():
+            raise ValueError
+        return data.decode("utf-8")
+
+
+async def update_ui(req):
+    import asyncio
+    import re
+    _check_csrf(req)
+    _, session = _get_session(req)
+    if not session:
+        raise web.HTTPUnauthorized()
+    if not session["user"]["isAdmin"]:
+        raise web.HTTPForbidden()
+    ui = req.app["ui"]
+    if ui["lock"].locked():
+        return web.json_response({"error": "Обновление уже идёт"}, status=409)
+    async with ui["lock"]:
+        client = req.app["client"]
+        try:
+            sha = (await github_text(client, f"https://api.github.com/repos/{UI_REPO}/commits/main",
+                                     "application/vnd.github.sha")).strip()
+            if not re.fullmatch("[0-9a-f]{40}", sha):
+                raise ValueError
+            root = f"https://raw.githubusercontent.com/{UI_REPO}/{sha}/public/"
+            contents = await asyncio.gather(*(github_text(client, root + name, "*/*") for name in UI_FILES))
+            files = dict(zip(UI_FILES, contents))
+            if not all(name in files["index.html"] for name in ("player.js", "icons.js", "style.css")):
+                raise ValueError
+        except (ClientError, TimeoutError, ValueError):
+            return web.json_response({"error": "Не удалось загрузить интерфейс с GitHub"}, status=502)
+        try:
+            UI_CACHE.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            with tempfile.NamedTemporaryFile(dir=UI_CACHE.parent, delete=False) as tmp:
+                try:
+                    tmp.write(json.dumps({"base": bundled_version(), "files": files}).encode())
+                    tmp.close()
+                    os.replace(tmp.name, UI_CACHE)
+                finally:
+                    Path(tmp.name).unlink(missing_ok=True)
+        except OSError:
+            return web.json_response({"error": "Не удалось сохранить интерфейс"}, status=500)
+        ui["files"] = files
+        return web.json_response({"revision": sha})
 
 
 SLSK_FILE = (Path(SESSION_FILE).parent if SESSION_FILE else Path.home() / ".groovefold") / "slskd.json"
@@ -840,7 +934,11 @@ def create_app():
         app.router.add_get("/api/config", config_handler)
         app.router.add_route("*", "/api/nd/{path:.*}", native_api)
         app.router.add_route("*", "/api/{name}", subsonic_api)
-        app.router.add_get("/", index_handler)
+        app["ui"] = {"files": load_ui(), "lock": asyncio.Lock()}
+        app.router.add_post("/api/admin/ui", update_ui)
+        app.router.add_get("/", ui_asset)
+        for name in UI_FILES:
+            app.router.add_get("/" + name, ui_asset)
         app.router.add_static("/", str(STATIC_DIR), show_index=False)
     else:
         app.router.add_get("/config", config_handler)

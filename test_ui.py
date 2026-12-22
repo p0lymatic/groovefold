@@ -1,0 +1,33 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from aiohttp.test_utils import TestClient, TestServer
+
+import server
+
+
+class UIUpdateTest(unittest.IsolatedAsyncioTestCase):
+    async def test_publish(self):
+        with tempfile.TemporaryDirectory() as directory, patch.multiple(
+            server, SERVE_STATIC=True, UI_CACHE=Path(directory) / "ui.json",
+            PLAYER_ORIGIN="https://player.test", SESSION_FILE=""
+        ), patch.object(server, "_get_session") as auth, patch.object(server, "github_text") as fetch:
+            headers = {"X-Player": "1", "Origin": server.PLAYER_ORIGIN}
+            async with TestClient(TestServer(server.create_app())) as client:
+                url = "/api/admin/ui"
+                auth.return_value = None, None
+                self.assertEqual((await client.post(url, headers=headers)).status, 401)
+                auth.return_value = None, {"user": {"isAdmin": False}}
+                self.assertEqual((await client.post(url, headers=headers)).status, 403)
+                auth.return_value = None, {"user": {"isAdmin": True}}
+                self.assertEqual((await client.post(url)).status, 403)
+                fetch.assert_not_called()
+                fetch.side_effect = ["a" * 40, "player.js icons.js style.css"] + ["updated"] * 6
+                self.assertEqual((await client.post(url, headers=headers)).status, 200)
+                self.assertEqual(server.load_ui()["player.js"], "updated")
+                fetch.side_effect = ValueError
+                self.assertEqual((await client.post(url, headers=headers)).status, 502)
+                self.assertEqual(await (await client.get("/player.js")).text(), "updated")
+                self.assertEqual((await client.get("/ui.json")).status, 404)

@@ -1548,7 +1548,7 @@ async function viewAdmin(seq) {
     ['players', 'Плееры'],
     ['transcoding', 'Транскодирование'],
     ['missing', 'Пропавшие файлы'],
-    ['system', 'Плагины и библиотеки'],
+    ['system', 'Система'],
   ];
   let html = heading('Администрирование',
     `${btn('scanQuick', 'refresh-cw', 'Быстрое сканирование', '', 'Скан', 'secondary')}${btn('scanFull', 'hard-drive', 'Полное сканирование', '', 'Полный скан', 'secondary')}`
@@ -1612,6 +1612,9 @@ async function viewAdmin(seq) {
       nd('library').catch(() => []),
     ]);
     if (seq !== state.serial) return null;
+    if (state.config.uiUpdate) {
+      html += heading('Интерфейс Groovefold', btn('updateUi', 'refresh-cw', 'Загрузить из GitHub и перезагрузить страницу', '', 'Обновить из GitHub', 'secondary'));
+    }
     html += heading('Библиотеки') + `<div class="data-list" style="margin-bottom:24px">` + (libs || []).map(l => `<div class="data-row">
       ${icon('hard-drive')}
       <div class="grow"><b>${esc(l.name)}</b><small>${esc(l.path)} · ${l.totalSongs || 0} тр. · ${l.totalAlbums || 0} альб.</small></div>
@@ -2304,6 +2307,19 @@ document.addEventListener('click', safe(async e => {
       modal.close();
       return refreshMusic();
     });
+    return;
+  }
+  if (act === 'updateUi') {
+    b.disabled = true;
+    const label = b.innerHTML;
+    b.textContent = 'Загрузка…';
+    try {
+      await api('admin/ui', {}, true);
+      location.reload();
+    } finally {
+      b.disabled = false;
+      b.innerHTML = label;
+    }
     return;
   }
   if (act === 'adminTab') { state.adminTab = val; return route(); }
