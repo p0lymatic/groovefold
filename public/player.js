@@ -18,7 +18,8 @@ const store = localStorage;
 const themes = {
   spotify: ['Spotify', '#29df77'],
   deezer: ['Deezer', '#b48eff'],
-  apple: ['Apple Music', '#d62845']
+  apple: ['Apple Music', '#d62845'],
+  'apple-dark': ['Apple Music Dark', '#ff5269']
 };
 
 const prefGet = (k, legacy, def) => store.getItem(k) ?? (legacy ? store.getItem(legacy) : null) ?? def;
@@ -107,7 +108,7 @@ function applyTheme(key) {
   document.documentElement.dataset.theme = key;
   prefSet('gfTheme', key);
   const metaTheme = document.querySelector('meta[name="theme-color"]');
-  if (metaTheme) metaTheme.content = key === 'apple' ? '#fafafa' : key === 'deezer' ? '#111015' : '#111212';
+  if (metaTheme) metaTheme.content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
   document.querySelectorAll('.switch').forEach(el => {
     el.innerHTML = Object.entries(themes).map(([k, [name, color]]) =>
       `<button type="button" aria-pressed="${k === key}" data-act="theme" data-val="${k}" style="--dot:${color}">${name}</button>`
@@ -116,7 +117,7 @@ function applyTheme(key) {
   let paths = '';
   for (let i = 0; i < 42; i++) {
     const y = 125 + i * 6;
-    paths += key === 'apple'
+    paths += key === 'apple' || key === 'apple-dark'
       ? `<ellipse cx="${100 + i * 5}" cy="275" rx="96" ry="155" transform="rotate(${i - 25} 200 275)"/>`
       : key === 'deezer'
         ? `<path d="M${10 + i * 9.4} 405V${215 + 80 * Math.sin(i * 0.22) + 30 * Math.cos(i * 0.51)}" stroke-width="6"/>`

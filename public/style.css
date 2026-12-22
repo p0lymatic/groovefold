@@ -75,6 +75,24 @@
   --hover: rgba(24, 24, 27, 0.045);
   --pos: #16a34a;
   --neg: #dc2626;
+  --stripe: rgba(24, 24, 27, 0.025);
+}
+
+[data-theme=apple-dark] {
+  --bg: #1c1c1e;
+  --surface: #2c2c2e;
+  --raised: #3a3a3c;
+  --nav: #242426;
+  --bar: #262628;
+  --fg: #f5f5f7;
+  --secondary: #bcbcc2;
+  --muted: #9c9ca3;
+  --accent: #ff5269;
+  --accent-ink: #21050a;
+  --stripe: rgba(255, 255, 255, 0.035);
+}
+
+[data-theme|=apple] {
   --r-ctl: 8px;
   --r-card: 12px;
   --r-panel: 16px;
@@ -285,7 +303,8 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; m
 }
 
 .switch {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px;
   padding: 4px;
   border-radius: var(--r-card);
@@ -294,10 +313,9 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; m
 }
 .switch button {
   font-size: 13px;
-  flex: 1;
-  padding: 8px 8px;
+  padding: 8px 2px;
   border-radius: var(--r-ctl);
-  white-space: nowrap;
+  white-space: normal;
   color: var(--secondary);
   gap: 6px;
 }
@@ -1392,7 +1410,7 @@ pre.raw-tags {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
   animation: toast-in var(--t-mid) var(--ease) both;
 }
-[data-theme=apple] #notice { bottom: 24px; }
+[data-theme|=apple] #notice { bottom: 24px; }
 @keyframes toast-in {
   from { opacity: 0; transform: translate(-50%, 8px); }
   to { opacity: 1; transform: translate(-50%, 0); }
@@ -1409,30 +1427,30 @@ pre.raw-tags {
 [data-theme=deezer] #play { background: var(--accent); color: var(--accent-ink); }
 [data-theme=deezer] .feature { flex-direction: row-reverse; justify-content: space-between; }
 
-[data-theme=apple] footer {
+[data-theme|=apple] footer {
   top: 0;
   bottom: auto;
   height: 76px;
   border-top: 0;
   border-bottom: 1px solid var(--line);
 }
-[data-theme=apple] .controls { grid-column: 1; grid-row: 1; }
-[data-theme=apple] .now {
+[data-theme|=apple] .controls { grid-column: 1; grid-row: 1; }
+[data-theme|=apple] .now {
   grid-column: 2;
   background: var(--surface);
   border: 1px solid var(--line);
   padding: 4px 12px;
   border-radius: var(--r-ctl);
 }
-[data-theme=apple] .feature {
+[data-theme|=apple] .feature {
   background: none;
   border: 0;
   border-bottom: 1px solid var(--line);
   border-radius: 0;
   padding: 8px 0 28px;
 }
-[data-theme=apple] .track:nth-child(even) { background: rgba(24, 24, 27, 0.025); }
-[data-theme=apple] .track.current { background: var(--surface); }
+[data-theme|=apple] .track:nth-child(even) { background: var(--stripe); }
+[data-theme|=apple] .track.current { background: var(--surface); }
 
 @media (min-width: 1080px) {
   [data-theme=deezer] #app {
@@ -1534,7 +1552,7 @@ pre.raw-tags {
     border-radius: 0;
   }
   nav button.active { background: none; box-shadow: none; color: var(--accent); }
-  footer, [data-theme=apple] footer {
+  footer, [data-theme|=apple] footer {
     top: auto;
     bottom: calc(60px + env(safe-area-inset-bottom));
     height: 72px;
@@ -1544,7 +1562,7 @@ pre.raw-tags {
     border-top: 1px solid var(--line);
     border-bottom: 0;
   }
-  .now, [data-theme=apple] .now { flex: 1; background: none; border: 0; padding: 0; gap: 4px; }
+  .now, [data-theme|=apple] .now { flex: 1; background: none; border: 0; padding: 0; gap: 4px; }
   .now .cover { width: 40px; height: 40px; }
   #trackInfo, #shuffle, #repeat, #mute, #lyricsBtn, .timeline time { display: none; }
   .transport { gap: 2px; }
@@ -1555,7 +1573,7 @@ pre.raw-tags {
   .track, .track.compact, .track.pl-row { grid-template-columns: minmax(0, 1fr) 32px 32px; gap: 4px; }
   .track .idx, .track time, .track .albumname, .track .plays, .track .stars, .track .row-ops { display: none; }
   #drawer { width: 100vw; top: 0; bottom: calc(60px + env(safe-area-inset-bottom)); }
-  #notice, [data-theme=apple] #notice { bottom: calc(144px + env(safe-area-inset-bottom)); }
+  #notice, [data-theme|=apple] #notice { bottom: calc(144px + env(safe-area-inset-bottom)); }
   .kv-grid { grid-template-columns: 1fr; gap: 2px; }
   .kv-grid dt { margin-top: 8px; }
 }

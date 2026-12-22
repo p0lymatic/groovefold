@@ -22,7 +22,7 @@ Switching themes changes layout structure, navigation placement, and player posi
 
 | Spotify | Deezer | Apple Music |
 | --- | --- | --- |
-| Dark graphite, left sidebar, bottom player | Deep dark, horizontal top nav, reversed hero | Light surface, top player bar, hairline layout |
+| Dark graphite, left sidebar, bottom player | Deep dark, horizontal top nav, reversed hero | Light and dark themes, top player bar, hairline layout |
 | ![Spotify theme](docs/screenshots/spotify.png) | ![Deezer theme](docs/screenshots/deezer.png) | ![Apple Music theme](docs/screenshots/apple.png) |
 
 ## Features
