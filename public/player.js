@@ -1,7 +1,7 @@
 'use strict';
 
 const $ = id => document.getElementById(id);
-const icon = k => glyphs[k] || '';
+const icon = k => k === 'soulseek' ? '<span class="soulMark" aria-hidden="true"></span>' : glyphs[k] || '';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 }[c]));
@@ -368,7 +368,7 @@ function playlistTile(x) {
   </div>`;
 }
 
-const heading = (title, right = '') => `<div class="head"><h2>${esc(title)}</h2><div class="head-actions">${right}</div></div>`;
+const heading = (title, right = '') => `<div class="head"><h2>${title === 'Soulseek' ? icon('soulseek') : ''}${esc(title)}</h2><div class="head-actions">${right}</div></div>`;
 const empty = msg => `<div class="empty">${esc(msg)}</div>`;
 const eqHtml = () => '<span class="eq" aria-hidden="true"><span></span><span></span><span></span></span>';
 
@@ -528,7 +528,7 @@ const navPages = [
 
 function renderNav() {
   const items = [...navPages];
-  if (state.user?.soulseek) items.push(['soulseek', 'download', 'Soulseek']);
+  if (state.user?.soulseek) items.push(['soulseek', 'soulseek', 'Soulseek']);
   if (state.user?.isAdmin) items.push(['admin', 'shield', 'Админ']);
   const activePage = (location.hash.slice(1) || 'home').split('/')[0];
   const liveCnt = state.nowPlaying.length;

@@ -1617,3 +1617,14 @@ pre.raw-tags {
   .slBand [data-folder] svg { display: none; }
   .slBand [data-folder] { padding: 0 8px; }
 }
+
+.soulMark {
+  display: inline-block;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  background: currentColor;
+  mask: url(soulseek.svg) center / contain no-repeat;
+}
+.head .soulMark { width: 1em; height: 1em; vertical-align: -0.12em; margin-right: 8px; }
+nav button.active .soulMark { color: var(--accent); }
