@@ -140,4 +140,4 @@ python -BI server.py
 
 ## Лицензия
 
-[MIT](LICENSE)
+Groovefold распространяется по [GNU Affero General Public License v3.0](LICENSE). Сторонние компоненты остаются под своими лицензиями.

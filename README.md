@@ -143,4 +143,4 @@ Set `SESSION_FILE` (enabled by default in `docker-compose.yml` via a named volum
 
 ## License
 
-[MIT](LICENSE)
+Groovefold is licensed under the [GNU Affero General Public License v3.0](LICENSE). Third-party components keep their own licenses.
