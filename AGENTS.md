@@ -27,3 +27,12 @@ In the authenticated Groovefold admin UI open **Админ → Soulseek**. Enter
 - Check `curl -fsS http://127.0.0.1:8080/healthz` with the actual host port, the player page and its relative api/config endpoint. Check the public URL if configured. Health alone does not test Navidrome. Verify sign-in, library listing and playback with authorized access.
 - If enabled, verify Soulseek search, folder preview and access denial for an unapproved account. Only start a test transfer with permission. Check the destination and library scan. If credentials or a browser are unavailable, clearly list unverified steps.
 - Return the URL, service names, config locations, checks and rollback commands tailored to the deployment. Restore the saved config and prior image or revision if needed, recreate only affected services and recheck health. Never remove data volumes during rollback.
+
+## Commit messages
+
+- Use Conventional Commits: `<type>(<scope>): <description>`; the scope is optional and lowercase, using hyphens when needed.
+- Allowed types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, and `revert`.
+- Write the subject in English, in the imperative mood, starting with a lowercase verb. Keep it at most 72 characters and omit the final period.
+- Describe one logical change per commit. When context is needed, add a blank line after the subject and explain the reason in the body; wrap body lines at 72 characters.
+- Mark breaking changes with `!` before the colon and explain them in a `BREAKING CHANGE:` footer. Reference relevant issues in footers when applicable.
+- Examples: `feat(player): add queue controls`, `fix: preserve playback position`.
