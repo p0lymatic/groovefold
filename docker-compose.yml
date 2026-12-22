@@ -7,6 +7,7 @@ services:
       - "${PORT:-8080}:8080"
     environment:
       NAVIDROME_URL: ${NAVIDROME_URL:-http://navidrome:4533}
+      MUSIC_ROOT: ${MUSIC_ROOT:-}
       PLAYER_ORIGIN: ${PLAYER_ORIGIN:-}
       COOKIE_SECURE: ${COOKIE_SECURE:-0}
       COOKIE_PATH: ${COOKIE_PATH:-/}
@@ -16,6 +17,7 @@ services:
       PORT: "8080"
     volumes:
       - groovefold-data:/data
+      # - /path/to/your/music:/music:rw
 
 volumes:
   groovefold-data:

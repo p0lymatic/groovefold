@@ -1513,9 +1513,37 @@ function bindSoul(initialQuery) {
   });
 }
 
+const musicApi = (op, path, extra = {}) => api('music/' + op, {path, ...extra}, true);
+const tagLabels = {title:'Название', artist:'Исполнитель', album:'Альбом', albumartist:'Исполнитель альбома', genre:'Жанр', date:'Дата', tracknumber:'Номер трека'};
+
+async function musicAdmin() {
+  const path = state.musicPath || '';
+  const up = path.split('/').slice(0, -1).join('/');
+  const header = heading('/' + path, path ? btn('musicOpen', '', 'Вверх', up, 'Вверх', 'secondary') : '');
+  try {
+    const {entries} = await musicApi('list', path);
+    if (!entries.length) return header + empty('Папка пуста');
+    return header + '<div class="data-list">' + entries.map(({name, folder, editable}) => {
+      const file = path ? path + '/' + name : name;
+      return `<div class="data-row"><div class="grow">${folder ? btn('musicOpen', '', 'Открыть папку', file, name, 'secondary') : esc(name)}</div>
+        ${editable ? btn('musicTags', 'pencil', 'Изменить теги', file, '', 'secondary') : ''}
+        ${btn(folder ? 'musicDeleteFolder' : 'musicDelete', 'trash-2', 'Удалить', file, '', 'danger')}</div>`;
+    }).join('') + '</div>';
+  } catch (e) { return header + empty(e.message); }
+}
+
+async function refreshMusic() {
+  try {
+    await api('startScan', {}, true);
+    notify('Готово. Запущено сканирование');
+  } catch { notify('Изменения сохранены. Запустите сканирование вручную'); }
+  return route();
+}
+
 async function viewAdmin(seq) {
   const tabs = [
     ['users', 'Пользователи'],
+    ['files', 'Файлы'],
     ['soulseek', 'Soulseek'],
     ['players', 'Плееры'],
     ['transcoding', 'Транскодирование'],
@@ -1527,6 +1555,7 @@ async function viewAdmin(seq) {
   );
   html += `<div class="toolbar"><div class="tabs">${tabs.map(([k, l]) => `<button type="button" class="${state.adminTab === k ? 'active' : ''}" data-act="adminTab" data-val="${k}">${l}</button>`).join('')}</div></div>`;
 
+  if (state.adminTab === 'files') return html + await musicAdmin();
   if (state.adminTab === 'soulseek') return html + await soulAdmin();
   if (state.adminTab === 'users') {
     const users = await nd('user', { params: { _sort: 'userName', _order: 'ASC', _end: 200 } }) || [];
@@ -2255,6 +2284,28 @@ document.addEventListener('click', safe(async e => {
   if (act === 'artistsPage') { state.artistsState.page = Math.max(0, Number(val)); return route(); }
   if (act === 'likesTab') { state.likesTab = val; return route(); }
   if (act === 'soulConfig') { state.adminTab = 'soulseek'; return go('admin'); }
+  if (act === 'musicOpen') { state.musicPath = val; return route(); }
+  if (act === 'musicDelete' || act === 'musicDeleteFolder') {
+    const folder = act === 'musicDeleteFolder';
+    if (!confirm(`Удалить ${folder ? 'папку со всем содержимым' : 'файл'} без возможности восстановления?\n/${val}`)) return;
+    await musicApi('delete', val, {folder});
+    return refreshMusic();
+  }
+  if (act === 'musicTags') {
+    const {tags, version} = await musicApi('tags', val);
+    dialog('Изменить теги', `<form id="musicForm"><small>${esc(val)}</small>
+      ${Object.entries(tagLabels).map(([key, label]) => `<label>${label}<input name="${key}" maxlength="1024" value="${esc(tags[key])}"></label>`).join('')}
+      <button class="primary" type="submit">Сохранить</button></form>`);
+    $('musicForm').onsubmit = safe(async ev => {
+      ev.preventDefault();
+      const changes = Object.fromEntries([...new FormData(ev.target)].filter(([k,v]) => tags[k] !== v));
+      if (!Object.keys(changes).length) return modal.close();
+      await musicApi('save', val, {version, tags: changes});
+      modal.close();
+      return refreshMusic();
+    });
+    return;
+  }
   if (act === 'adminTab') { state.adminTab = val; return route(); }
   if (act === 'refreshFolders') { state.folderSongs = null; return route(); }
   if (act === 'playFolder' || act === 'shuffleFolder') {

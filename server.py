@@ -712,8 +712,124 @@ async def soulseek(req):
         return slsk_error("Нет ответа от slskd. Проверьте адрес и подключение", 502)
 
 
+MUSIC_ROOT = os.getenv("MUSIC_ROOT", "")
+TAG_FIELDS = ("title", "artist", "album", "albumartist", "genre", "date", "tracknumber")
+TAG_FORMATS = {".mp3", ".flac", ".ogg", ".opus", ".m4a"}
+
+
+def manage_music(op, data):
+    import shutil
+    import stat
+    import mutagen
+    from contextlib import ExitStack
+
+    path = data.get("path", "")
+    if not isinstance(path, str) or "\0" in path:
+        raise ValueError
+    parts = path.split("/") if path else []
+    if any(p in ("", ".", "..") for p in parts) or (not parts and op != "list"):
+        raise ValueError
+
+    # Pin each directory while walking, even if another process replaces a name.
+    with ExitStack() as stack:
+        def directory(name, parent=None):
+            fd = os.open(name, os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+            stack.callback(os.close, fd)
+            return fd
+
+        parent = directory(MUSIC_ROOT)
+        for part in (parts if op == "list" else parts[:-1]):
+            parent = directory(part, parent)
+        if op == "list":
+            entries = []
+            with os.scandir(parent) as files:
+                for item in files:
+                    folder = item.is_dir(follow_symlinks=False)
+                    if folder or item.is_file(follow_symlinks=False):
+                        entries.append(dict(name=item.name, folder=folder,
+                                            editable=not folder and Path(item.name).suffix.lower() in TAG_FORMATS))
+            return dict(entries=sorted(entries, key=lambda e: (not e["folder"], e["name"].casefold())))
+
+        name = parts[-1]
+        info = os.stat(name, dir_fd=parent, follow_symlinks=False)
+        if op == "delete":
+            if stat.S_ISDIR(info.st_mode) and data.get("folder") is True:
+                shutil.rmtree(name, dir_fd=parent)
+            elif stat.S_ISREG(info.st_mode) and data.get("folder") is False:
+                os.unlink(name, dir_fd=parent)
+            else:
+                raise ValueError
+            return {}
+
+        if (op not in ("tags", "save") or not stat.S_ISREG(info.st_mode)
+                or Path(name).suffix.lower() not in TAG_FORMATS):
+            raise ValueError
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+        source = stack.enter_context(os.fdopen(fd, "rb"))
+        version = f"{info.st_ino}-{info.st_mtime_ns}-{info.st_size}"
+        audio = mutagen.File(source, easy=True)
+        if audio is None:
+            raise ValueError
+        if op == "tags":
+            return dict(version=version, tags={k: "; ".join(audio.get(k, [])) for k in TAG_FIELDS})
+        changes = data.get("tags")
+        if data.get("version") != version:
+            raise web.HTTPConflict(text='{"error":"Файл изменился. Откройте его заново."}', content_type="application/json")
+        if not isinstance(changes, dict) or not changes:
+            raise ValueError
+        for key, value in changes.items():
+            if key not in TAG_FIELDS or not isinstance(value, str) or len(value) > 1024:
+                raise ValueError
+            if value.strip():
+                audio[key] = value.strip()
+            elif key in audio:
+                del audio[key]
+
+        # Save a sibling copy so a failed write leaves the original intact.
+        tmp = ".groovefold-" + secrets.token_hex(16)
+        out = os.open(tmp, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600, dir_fd=parent)
+        try:
+            with os.fdopen(out, "w+b") as target:
+                source.seek(0)
+                shutil.copyfileobj(source, target)
+                target.seek(0)
+                audio.save(target)
+                os.fchmod(out, info.st_mode & 0o777)
+            os.replace(tmp, name, src_dir_fd=parent, dst_dir_fd=parent)
+        except Exception:
+            os.unlink(tmp, dir_fd=parent)
+            raise
+        return {}
+
+
+async def music_files(req):
+    import asyncio
+    import mutagen
+
+    _check_csrf(req)
+    _, session = _get_session(req)
+    if not session:
+        raise web.HTTPUnauthorized()
+    if not session["user"]["isAdmin"]:
+        raise web.HTTPForbidden()
+    if not os.path.isabs(MUSIC_ROOT) or os.path.realpath(MUSIC_ROOT) == "/":
+        return web.json_response({"error": "Задайте MUSIC_ROOT и подключите каталог музыки"}, status=403)
+    try:
+        data = await req.json()
+        if not isinstance(data, dict):
+            raise ValueError
+        async with req.app["music_lock"]:
+            result = await asyncio.to_thread(manage_music, req.match_info["op"], data)
+        return web.json_response(result)
+    except (ValueError, KeyError, OSError, mutagen.MutagenError):
+        return web.json_response({"error": "Проверьте путь, формат файла и права доступа"}, status=400)
+
+
 def create_app():
+    import asyncio
     app = web.Application(client_max_size=131072, middlewares=[static_headers])
+    app["music_lock"] = asyncio.Lock()
+    app.router.add_post(("/api" if SERVE_STATIC else "") + "/music/{op}", music_files)
     app.cleanup_ctx.append(lifecycle)
     app["slsk_searches"] = {}
     app["slsk_jobs"] = {}

@@ -146,3 +146,9 @@ Set `SESSION_FILE` (enabled by default in `docker-compose.yml` via a named volum
 ## License
 
 Groovefold is licensed under the [GNU Affero General Public License v3.0](LICENSE). Third-party components keep their own licenses.
+
+### Admin file management
+
+Disabled by default. Set `MUSIC_ROOT=/music` in .env and uncomment the Groovefold bind mount `/path/to/your/music:/music:rw` with the actual Navidrome music directory. Outside Docker use Linux, Python 3.11+ and an absolute MUSIC_ROOT environment variable. Grant the player write access to directories. Navidrome can keep its read-only mount.
+
+All admins can permanently delete any file or entire folder under this root via **Админ → Файлы**. Mount only music and keep backups. Editing MP3, FLAC, Ogg Vorbis, Opus and M4A tags needs room for a temporary copy. The player requests a Navidrome scan after changes.
