@@ -267,6 +267,7 @@ def _public_config():
         "registerLabel": REGISTER_LABEL,
         "appName": "Groovefold",
         "uiUpdate": SERVE_STATIC,
+        "musicTagFormats": sorted(TAG_FORMATS) if music_enabled() else [],
     }
 
 
@@ -811,6 +812,10 @@ TAG_FIELDS = ("title", "artist", "album", "albumartist", "genre", "date", "track
 TAG_FORMATS = {".mp3", ".flac", ".ogg", ".opus", ".m4a"}
 
 
+def music_enabled():
+    return os.path.isabs(MUSIC_ROOT) and os.path.realpath(MUSIC_ROOT) != "/"
+
+
 def manage_music(op, data):
     import shutil
     import stat
@@ -906,7 +911,7 @@ async def music_files(req):
         raise web.HTTPUnauthorized()
     if not session["user"]["isAdmin"]:
         raise web.HTTPForbidden()
-    if not os.path.isabs(MUSIC_ROOT) or os.path.realpath(MUSIC_ROOT) == "/":
+    if not music_enabled():
         return web.json_response({"error": "Задайте MUSIC_ROOT и подключите каталог музыки"}, status=403)
     try:
         data = await req.json()

@@ -1546,6 +1546,15 @@ function bindSoul(initialQuery) {
 const musicApi = (op, path, extra = {}) => api('music/' + op, {path, ...extra}, true);
 const tagLabels = {title:'Название', artist:'Исполнитель', album:'Альбом', albumartist:'Исполнитель альбома', genre:'Жанр', date:'Дата', tracknumber:'Номер трека'};
 
+function trackFileActions(path) {
+  const formats = state.config.musicTagFormats;
+  if (!state.user?.isAdmin || !formats?.length || !path ||
+      path.split('/').some(part => !part || part === '.' || part === '..')) return '';
+  const editable = formats.some(ext => path.toLowerCase().endsWith(ext));
+  return (editable ? btn('musicTags', 'pencil', 'Изменить теги', path, 'Изменить теги') : '') +
+    btn('musicDelete', 'trash-2', 'Удалить файл', path, 'Удалить файл', 'danger');
+}
+
 async function musicAdmin() {
   const path = state.musicPath || '';
   const up = path.split('/').slice(0, -1).join('/');
@@ -2324,6 +2333,7 @@ document.addEventListener('click', safe(async e => {
     const folder = act === 'musicDeleteFolder';
     if (!confirm(`Удалить ${folder ? 'папку со всем содержимым' : 'файл'} без возможности восстановления?\n/${val}`)) return;
     await musicApi('delete', val, {folder});
+    if (modal.open) modal.close();
     return refreshMusic();
   }
   if (act === 'musicTags') {
@@ -2396,6 +2406,7 @@ document.addEventListener('click', safe(async e => {
       ${btn('inspect', 'info', 'Информация о треке', val, 'Информация о треке')}
       ${btn('shareModal', 'share-2', 'Поделиться', `song:${s.id}:${s.title}`, 'Поделиться')}
       <a href="${esc(apiUrl('download', { id: s.id }))}" download>${icon('download')}Скачать файл</a>
+      ${trackFileActions(s.path)}
       ${s.artistId ? btn('go', 'mic-2', 'К артисту', 'artist/' + s.artistId, s.artist) : ''}
       ${s.albumId ? btn('go', 'disc-3', 'К альбому', 'album/' + s.albumId, s.album) : ''}
     </div>`);
