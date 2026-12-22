@@ -120,17 +120,20 @@ Behind a reverse proxy that serves `public/` itself and mounts only the API, lea
 | `COOKIE_PATH` | `/` | Cookie path (`/` standalone, `/listen/` under subpath). |
 | `CLASSIC_URL` | `/app/` | Link to the classic Navidrome UI. |
 | `UPLOAD_URL` | *(empty)* | Optional external uploader URL; hidden when empty. |
+| `REGISTER_URL` | *(empty)* | Optional registration link shown on the login screen (e.g. a Telegram bot); hidden when empty. |
+| `REGISTER_LABEL` | *(empty)* | Custom button text for `REGISTER_URL`. |
+| `SESSION_FILE` | *(empty)* | Optional JSON file path to persist sessions across restarts (`0600`). |
 
 ## Security notes
 
-- The browser never receives Navidrome JWTs, Subsonic salts, or tokens — they stay in memory in `server.py`.
+- The browser never receives Navidrome JWTs, Subsonic salts, or tokens — they stay in `server.py` behind an `HttpOnly; SameSite=Lax` cookie (`30d` sliding expiry, validated against Navidrome on refresh).
 - All `POST`/`PUT`/`DELETE` calls require both `X-Player: 1` and a valid `Origin`.
 - Native `/api/*` forwarding uses an explicit resource allowlist; admin-only resources (`user`, `library`, `missing`, `plugin`, `inspect`) return `403` for non-admin sessions.
 - Path traversal segments and unknown Subsonic methods are rejected.
 - Login attempts are rate-limited per client IP (`12 / min`).
 - When serving over HTTPS, keep `COOKIE_SECURE=1` and set `PLAYER_ORIGIN`.
 
-Sessions live in memory, so restarting Groovefold logs active browsers out (no database or state volume needed).
+Set `SESSION_FILE` (enabled by default in `docker-compose.yml` via a named volume) to keep users signed in across restarts and updates.
 
 ## Credits
 

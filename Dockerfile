@@ -9,7 +9,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     COOKIE_PATH=/ \
     CLASSIC_URL=/app/
 
-RUN useradd --system --create-home --shell /usr/sbin/nologin groovefold
+RUN useradd --system --create-home --shell /usr/sbin/nologin groovefold \
+    && mkdir -p /data && chown groovefold:groovefold /data
 
 WORKDIR /app
 

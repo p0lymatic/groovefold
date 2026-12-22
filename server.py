@@ -1,5 +1,7 @@
+import json
 import os
 import secrets
+import tempfile
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -14,11 +16,14 @@ COOKIE_NAME = "__Secure-groovefold" if COOKIE_SECURE else "groovefold"
 COOKIE_PATH = os.getenv("COOKIE_PATH", "/")
 CLASSIC_URL = os.getenv("CLASSIC_URL", "/app/")
 UPLOAD_URL = os.getenv("UPLOAD_URL", "")
+REGISTER_URL = os.getenv("REGISTER_URL", "")
+REGISTER_LABEL = os.getenv("REGISTER_LABEL", "")
 HOST = os.getenv("HOST", "0.0.0.0")
 PORT = int(os.getenv("PORT", "8080"))
 SOCKET = os.getenv("PLAYER_SOCKET", "")
+SESSION_FILE = os.getenv("SESSION_FILE", "")
 
-SESSION_TTL = 7 * 86400
+SESSION_TTL = 30 * 86400
 MAX_SESSIONS = 1000
 MAX_LOGIN_ATTEMPTS = 12
 LOGIN_WINDOW = 60
@@ -116,9 +121,86 @@ STATIC_CSP = (
 
 
 def _prune_sessions(now):
+    changed = False
     for key in list(sessions):
         if sessions[key]["expires"] < now:
             sessions.pop(key, None)
+            changed = True
+    if changed:
+        _save_sessions()
+
+
+def _load_sessions():
+    if not SESSION_FILE:
+        return
+    p = Path(SESSION_FILE)
+    if not p.is_file():
+        return
+    try:
+        raw = json.loads(p.read_text(encoding="utf-8"))
+        now = time.time()
+        loaded = {}
+        if isinstance(raw, dict):
+            for sid, item in raw.items():
+                if (
+                    isinstance(sid, str)
+                    and isinstance(item, dict)
+                    and item.get("expires", 0) > now
+                    and isinstance(item.get("auth"), dict)
+                    and isinstance(item.get("user"), dict)
+                ):
+                    loaded[sid] = item
+        sessions.clear()
+        sessions.update(loaded)
+    except Exception:
+        pass
+
+
+def _save_sessions():
+    if not SESSION_FILE:
+        return
+    p = Path(SESSION_FILE)
+    try:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(prefix=".sessions.", dir=str(p.parent))
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(sessions, f)
+            os.chmod(tmp, 0o600)
+            os.replace(tmp, p)
+        except Exception:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
+    except Exception:
+        pass
+
+
+def _set_session_cookie(resp, sid):
+    resp.set_cookie(
+        COOKIE_NAME,
+        sid,
+        secure=COOKIE_SECURE,
+        httponly=True,
+        samesite="Lax",
+        path=COOKIE_PATH,
+        max_age=SESSION_TTL,
+    )
+
+
+def _clear_session_cookie(resp):
+    resp.set_cookie(
+        COOKIE_NAME,
+        "",
+        max_age=0,
+        expires="Thu, 01 Jan 1970 00:00:00 GMT",
+        secure=COOKIE_SECURE,
+        httponly=True,
+        samesite="Lax",
+        path=COOKIE_PATH,
+    )
 
 
 def _check_csrf(req):
@@ -140,7 +222,7 @@ def _check_csrf(req):
 
 
 def _get_session(req):
-    now = time.monotonic()
+    now = time.time()
     _prune_sessions(now)
     sid = req.cookies.get(COOKIE_NAME, "")
     if sid and sid in sessions:
@@ -180,6 +262,8 @@ def _public_config():
     return {
         "classicUrl": CLASSIC_URL,
         "uploadUrl": UPLOAD_URL,
+        "registerUrl": REGISTER_URL,
+        "registerLabel": REGISTER_LABEL,
         "appName": "Groovefold",
     }
 
@@ -190,11 +274,13 @@ def _update_jwt(sess, headers):
         tok = refreshed.strip()
         if tok.lower().startswith("bearer "):
             tok = tok[7:].strip()
-        if tok:
+        if tok and tok != sess.get("jwt"):
             sess["jwt"] = tok
+            _save_sessions()
 
 
 async def lifecycle(app):
+    _load_sessions()
     async with ClientSession(
         cookie_jar=DummyCookieJar(),
         timeout=ClientTimeout(total=None, sock_connect=5, sock_read=120),
@@ -226,14 +312,16 @@ async def subsonic_api(req):
     if writing:
         _check_csrf(req)
 
-    now = time.monotonic()
+    mono_now = time.monotonic()
+    wall_now = time.time()
     sid, sess = _get_session(req)
     try:
         if name == "logout":
             if sid:
                 sessions.pop(sid, None)
+                _save_sessions()
             resp = web.json_response({})
-            resp.del_cookie(COOKIE_NAME, path=COOKIE_PATH)
+            _clear_session_cookie(resp)
             return resp
 
         if name == "login":
@@ -246,9 +334,9 @@ async def subsonic_api(req):
                 or "local"
             )
             for k in list(attempts):
-                if attempts[k][0] < now:
+                if attempts[k][0] < mono_now:
                     attempts.pop(k, None)
-            expires, count = attempts.get(source, (now + LOGIN_WINDOW, 0))
+            expires, count = attempts.get(source, (mono_now + LOGIN_WINDOW, 0))
             if count >= MAX_LOGIN_ATTEMPTS:
                 raise web.HTTPTooManyRequests()
             attempts[source] = (expires, count + 1)
@@ -287,27 +375,35 @@ async def subsonic_api(req):
                 sessions.pop(sid, None)
             new_sid = secrets.token_urlsafe(32)
             sessions[new_sid] = {
-                "expires": now + SESSION_TTL,
+                "expires": wall_now + SESSION_TTL,
                 "auth": auth,
                 "jwt": result.get("token", ""),
                 "user": user_info,
             }
+            _save_sessions()
             resp = web.json_response(user_info)
-            resp.set_cookie(
-                COOKIE_NAME,
-                new_sid,
-                secure=COOKIE_SECURE,
-                httponly=True,
-                samesite="Strict",
-                path=COOKIE_PATH,
-                max_age=SESSION_TTL,
-            )
+            _set_session_cookie(resp, new_sid)
             return resp
 
         if not sess:
             raise web.HTTPUnauthorized()
         if name == "me":
-            return web.json_response(sess["user"])
+            async with client.get(
+                ND + "/api/keepalive/keepalive",
+                headers={"X-ND-Authorization": f"Bearer {sess.get('jwt', '')}"},
+                allow_redirects=False,
+            ) as r:
+                if r.status == 401:
+                    sessions.pop(sid, None)
+                    _save_sessions()
+                    raise web.HTTPUnauthorized()
+                if r.status == 200:
+                    _update_jwt(sess, r.headers)
+            sess["expires"] = wall_now + SESSION_TTL
+            _save_sessions()
+            resp = web.json_response(sess["user"])
+            _set_session_cookie(resp, sid)
+            return resp
         if name not in ALL_METHODS:
             raise web.HTTPNotFound()
 
@@ -331,6 +427,7 @@ async def subsonic_api(req):
                     err_code = payload.get("error", {}).get("code")
                     if err_code == 40:
                         sessions.pop(sid, None)
+                        _save_sessions()
                         raise web.HTTPUnauthorized()
                     err_msg = payload.get("error", {}).get("message", "Request failed")
                     return web.json_response({"error": err_msg, "code": err_code}, status=400)
@@ -419,6 +516,7 @@ async def native_api(req):
             _update_jwt(sess, r.headers)
             if r.status == 401:
                 sessions.pop(sid, None)
+                _save_sessions()
                 raise web.HTTPUnauthorized()
             payload = await r.read()
             out_headers = {}

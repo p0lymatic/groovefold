@@ -180,11 +180,15 @@ function signedOut() {
 }
 
 async function api(method, params = {}, post = false) {
-  const opts = post ? {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Player': '1' },
-    body: JSON.stringify(params),
-  } : {};
+  const opts = {
+    credentials: 'same-origin',
+    cache: 'no-store',
+    ...(post ? {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Player': '1' },
+      body: JSON.stringify(params),
+    } : {}),
+  };
   const r = await fetch(post ? 'api/' + method : apiUrl(method, params), opts);
   if (r.status === 401) {
     signedOut();
@@ -215,7 +219,7 @@ async function nd(path, opts = {}) {
     }
   }
   const url = 'api/nd/' + path.replace(/^\/+/, '') + (qs.toString() ? '?' + qs.toString() : '');
-  const r = await fetch(url, { method, headers, body });
+  const r = await fetch(url, { method, headers, body, credentials: 'same-origin', cache: 'no-store' });
   if (r.status === 401) {
     signedOut();
     throw Error('Сессия истекла. Войдите снова');
@@ -448,7 +452,7 @@ function pagerHtml(page, pageSize, total, act) {
 // Config & Auth
 async function loadConfig() {
   try {
-    const cfg = await fetch('api/config').then(r => r.ok ? r.json() : null);
+    const cfg = await fetch('api/config', { cache: 'no-store' }).then(r => r.ok ? r.json() : null);
     if (cfg) {
       state.config = cfg;
       $('loginClassic').href = cfg.classicUrl || '/app/';
@@ -456,6 +460,11 @@ async function loadConfig() {
       if (cfg.uploadUrl) {
         $('uploadLink').href = cfg.uploadUrl;
         $('uploadLink').hidden = false;
+      }
+      if (cfg.registerUrl) {
+        $('registerLink').href = cfg.registerUrl;
+        if (cfg.registerLabel) $('registerText').textContent = cfg.registerLabel;
+        $('registerLink').hidden = false;
       }
     }
   } catch {}
@@ -2531,4 +2540,4 @@ if ('mediaSession' in navigator) {
 applyVolume();
 loadConfig();
 $('auth').querySelector('.primary').disabled = true;
-api('me').then(enter).catch(() => {}).finally(() => { $('auth').querySelector('.primary').disabled = false; });
+api('me').then(enter).catch(() => { $('login').hidden = false; }).finally(() => { $('auth').querySelector('.primary').disabled = false; });

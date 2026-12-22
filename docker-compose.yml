@@ -12,7 +12,13 @@ services:
       COOKIE_PATH: ${COOKIE_PATH:-/}
       CLASSIC_URL: ${CLASSIC_URL:-/app/}
       UPLOAD_URL: ${UPLOAD_URL:-}
+      SESSION_FILE: ${SESSION_FILE:-/data/sessions.json}
       PORT: "8080"
+    volumes:
+      - groovefold-data:/data
+
+volumes:
+  groovefold-data:
 
   # Uncomment to run Navidrome alongside Groovefold:
   # navidrome:
