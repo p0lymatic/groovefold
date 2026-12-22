@@ -1298,6 +1298,19 @@ dialog .switch { margin: 12px 0 8px; }
   font-size: 14px;
   color: var(--fg);
 }
+.made-by {
+  margin: 22px 0 0;
+  text-align: center;
+  font-size: 11px;
+  letter-spacing: 0.01em;
+  color: var(--muted);
+  opacity: 0.55;
+  transition: opacity var(--t-fast) var(--ease);
+}
+.made-by:hover { opacity: 0.9; }
+.made-by a { color: inherit; text-decoration: none; border-bottom: 1px solid transparent; }
+.made-by a:hover { border-bottom-color: currentColor; }
+.made-heart { color: var(--accent); }
 .kv-grid {
   display: grid;
   grid-template-columns: 140px minmax(0, 1fr);

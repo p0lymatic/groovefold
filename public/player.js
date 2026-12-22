@@ -1948,6 +1948,7 @@ $('settings').onclick = () => {
       <a href="${esc(state.config.classicUrl || '/app/')}">${icon('arrow-up-right')}Классический Navidrome</a>
       ${btn('logout', 'log-out', 'Выйти', '', 'Выйти · ' + (state.user?.username || ''))}
     </div>
+    <p class="made-by">Made with <span class="made-heart">&lt;3</span> by <a href="https://github.com/p0lymatic" target="_blank" rel="noopener noreferrer">p0lymatic</a></p>
   `);
   applyTheme(prefGet('gfTheme', 'polyTheme', 'spotify'));
   $('rateSel').value = state.rate;
