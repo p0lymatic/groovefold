@@ -213,6 +213,11 @@ async function api(method, params = {}, post = false) {
   if (!r.ok) {
     let msg = 'Не удалось выполнить запрос';
     try { const e = await r.json(); if (e?.error) msg = e.error; } catch {}
+    if (method === 'admin/ui' || method === 'config') {
+      const ray = r.headers.get('cf-ray');
+      const detail = msg === 'Не удалось выполнить запрос' ? (r.statusText || 'Сервер не передал описание ошибки') : msg;
+      throw Error(`HTTP ${r.status} — ${detail}${ray ? '\nCloudflare Ray ID: ' + ray : ''}`);
+    }
     throw Error(msg);
   }
   return r.json();
@@ -2352,12 +2357,20 @@ document.addEventListener('click', safe(async e => {
     b.disabled = true;
     const label = b.innerHTML;
     b.textContent = 'Загрузка…';
+    let stage = 'Проверка конфигурации · GET api/config';
+    const started = Date.now();
     try {
       const config = await api('config');
       if (config.uiUpdate === false) return notify('Для обновления UI включите SERVE_STATIC=1 на сервере');
       if (!config.uiUpdate) return notify('Сначала обновите сервер Groovefold. Эта версия не поддерживает обновление UI');
+      stage = 'Обновление UI · POST api/admin/ui';
       await api('admin/ui', {}, true);
       location.reload();
+    } catch (err) {
+      const elapsed = ((Date.now() - started) / 1000).toFixed(1);
+      const message = err instanceof TypeError ? 'Ошибка сети: ' + err.message : err.message;
+      dialog('Не удалось обновить интерфейс',
+        `<p>${esc(stage)}</p><p style="white-space:pre-wrap;overflow-wrap:anywhere;user-select:text">${esc(message)}</p><small>${elapsed} с · ${new Date().toISOString()}</small>`);
     } finally {
       b.disabled = false;
       b.innerHTML = label;

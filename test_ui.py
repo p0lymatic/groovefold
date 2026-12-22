@@ -41,6 +41,11 @@ class UIUpdateTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await client.post(url, headers=headers)).status, 200)
                 self.assertEqual(server.load_ui()["player.js"], "updated")
                 fetch.return_value = b"corrupt archive"
-                self.assertEqual((await client.post(url, headers=headers)).status, 502)
+                response = await client.post(url, headers=headers)
+                self.assertEqual(response.status, 424)
+                self.assertIn("Проверка архива", (await response.json())["error"])
+                fetch.side_effect = TimeoutError
+                response = await client.post(url, headers=headers)
+                self.assertIn("Тайм-аут", (await response.json())["error"])
                 self.assertEqual(await (await client.get("/player.js")).text(), "updated")
                 self.assertEqual((await client.get("/ui.json")).status, 404)

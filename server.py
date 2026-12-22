@@ -606,12 +606,12 @@ async def fetch_archive(client):
     url = f"https://codeload.github.com/{UI_REPO}/zip/refs/heads/main"
     async with client.get(url, allow_redirects=False, timeout=ClientTimeout(total=12, sock_connect=4)) as response:
         if response.status != 200:
-            raise ValueError
+            raise ValueError(f"GitHub вернул HTTP {response.status}")
         data = bytearray()
         async for chunk in response.content.iter_chunked(65536):
             data.extend(chunk)
             if len(data) > 16_000_000:
-                raise ValueError
+                raise ValueError("Архив превышает 16 МБ")
         return data
 
 
@@ -641,12 +641,20 @@ def read_ui_archive(data):
 
 async def update_ui(req):
     import asyncio
-    _check_csrf(req)
+
+    def failure(status, stage, reason):
+        print(f"UI update HTTP {status}: {stage} — {reason}", flush=True)
+        return web.json_response({"error": f"{stage} — {reason}"}, status=status)
+
+    try:
+        _check_csrf(req)
+    except web.HTTPForbidden:
+        return failure(403, "Проверка запроса", "Проверьте Origin, PLAYER_ORIGIN и заголовок X-Player")
     _, session = _get_session(req)
     if not session:
-        raise web.HTTPUnauthorized()
+        return failure(401, "Авторизация", "Войдите снова")
     if not session["user"]["isAdmin"]:
-        raise web.HTTPForbidden()
+        return failure(403, "Доступ", "Нужны права администратора")
     ui = req.app["ui"]
     if ui["lock"].locked():
         return web.json_response({"error": "Обновление уже идёт"}, status=409)
@@ -654,9 +662,17 @@ async def update_ui(req):
         client = req.app["client"]
         try:
             data = await github_archive(client)
+        except TimeoutError:
+            return failure(424, "Загрузка с codeload.github.com", "Тайм-аут после 3 попыток. Проверьте DNS и исходящий HTTPS")
+        except ClientError as exc:
+            detail = getattr(getattr(exc, "os_error", None), "strerror", "")
+            return failure(424, "Загрузка с codeload.github.com", f"{type(exc).__name__} {detail}".strip())
+        except ValueError as exc:
+            return failure(424, "Загрузка архива", str(exc))
+        try:
             sha, files = await asyncio.to_thread(read_ui_archive, data)
-        except (ClientError, TimeoutError, ValueError):
-            return web.json_response({"error": "Не удалось загрузить интерфейс с GitHub"}, status=502)
+        except ValueError:
+            return failure(424, "Проверка архива", "Повреждён ZIP, отсутствует ревизия или обязательные файлы UI")
         try:
             UI_CACHE.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             with tempfile.NamedTemporaryFile(dir=UI_CACHE.parent, delete=False) as tmp:
@@ -666,8 +682,8 @@ async def update_ui(req):
                     os.replace(tmp.name, UI_CACHE)
                 finally:
                     Path(tmp.name).unlink(missing_ok=True)
-        except OSError:
-            return web.json_response({"error": "Не удалось сохранить интерфейс"}, status=500)
+        except OSError as exc:
+            return failure(500, "Запись ui.json", f"Ошибка {exc.errno}: {exc.strerror}")
         ui["files"] = files
         return web.json_response({"revision": sha})
 
