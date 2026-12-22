@@ -372,6 +372,31 @@ const heading = (title, right = '') => `<div class="head"><h2>${esc(title)}</h2>
 const empty = msg => `<div class="empty">${esc(msg)}</div>`;
 const eqHtml = () => '<span class="eq" aria-hidden="true"><span></span><span></span><span></span></span>';
 
+function trackSortNum(s) {
+  if (s && s.trackNumber > 0) return s.trackNumber;
+  const base = String(s?.path || '').split('/').pop() || '';
+  const m = base.match(/^(\d{1,3})[\s._-]+/);
+  return m ? Number(m[1]) : Infinity;
+}
+
+function sortAlbumTracks(items) {
+  return items.slice().sort((a, b) =>
+    ((a.discNumber || 1) - (b.discNumber || 1)) ||
+    (trackSortNum(a) - trackSortNum(b)) ||
+    String(a.title || '').localeCompare(String(b.title || ''))
+  );
+}
+
+function sortArtistTracks(items) {
+  return items.slice().sort((a, b) =>
+    ((a.year || 0) - (b.year || 0)) ||
+    String(a.album || '').localeCompare(String(b.album || '')) ||
+    ((a.discNumber || 1) - (b.discNumber || 1)) ||
+    (trackSortNum(a) - trackSortNum(b)) ||
+    String(a.title || '').localeCompare(String(b.title || ''))
+  );
+}
+
 function tracksHtml(items, opts = {}) {
   state.songs = items;
   const cur = current();
@@ -393,7 +418,7 @@ function tracksHtml(items, opts = {}) {
     const idxHtml = isCur ? eqHtml() : String(idxText);
 
     if (plEdit) {
-      out += `<div class="track pl-row${isCur ? ' current' : ''}" data-index="${j}" data-id="${esc(s.id)}">
+      out += `<div class="track pl-row${isCur ? ' current' : ''}" data-index="${j}" data-num="${esc(idxText)}" data-id="${esc(s.id)}">
         <span class="idx">${idxHtml}</span>
         <button type="button" class="song" data-act="song" data-val="${j}">${coverHtml(s.coverArt, 'music-2', 120)}<span class="label"><b>${esc(s.title)}</b><small>${esc(s.artist)}</small></span></button>
         ${s.albumId ? `<button type="button" class="albumname" data-act="go" data-val="album/${esc(s.albumId)}">${esc(s.album)}</button>` : '<span></span>'}
@@ -410,7 +435,7 @@ function tracksHtml(items, opts = {}) {
     }
 
     if (compact) {
-      out += `<div class="track compact${isCur ? ' current' : ''}" data-index="${j}" data-id="${esc(s.id)}">
+      out += `<div class="track compact${isCur ? ' current' : ''}" data-index="${j}" data-num="${esc(idxText)}" data-id="${esc(s.id)}">
         <span class="idx">${idxHtml}</span>
         <button type="button" class="song" data-act="song" data-val="${j}">${coverHtml(s.coverArt, 'music-2', 120)}<span class="label"><b>${esc(s.title)}</b><small>${esc(s.artist)}</small></span></button>
         <button type="button" class="${s.starred ? 'liked' : ''}" data-act="star" data-val="${j}" aria-label="Избранное">${icon('heart')}</button>
@@ -420,7 +445,7 @@ function tracksHtml(items, opts = {}) {
       return;
     }
 
-    out += `<div class="track${isCur ? ' current' : ''}" data-index="${j}" data-id="${esc(s.id)}">
+    out += `<div class="track${isCur ? ' current' : ''}" data-index="${j}" data-num="${esc(idxText)}" data-id="${esc(s.id)}">
       <span class="idx">${idxHtml}</span>
       <button type="button" class="song" data-act="song" data-val="${j}">${coverHtml(s.coverArt, 'music-2', 120)}<span class="label"><b>${esc(s.title)}</b><small>${esc(s.artist)}</small></span></button>
       ${s.albumId ? `<button type="button" class="albumname" data-act="go" data-val="album/${esc(s.albumId)}">${esc(s.album)}</button>` : '<span></span>'}
@@ -604,7 +629,8 @@ async function playBySongId(songId, albumId = '') {
   if (!songId) return;
   try {
     if (albumId) {
-      const list = await nd('song', { params: { album_id: albumId, _sort: 'disc_number,track_number', _order: 'ASC', _end: 500 } }).catch(() => []);
+      const rawList = await nd('song', { params: { album_id: albumId, _sort: 'album', _order: 'ASC', _end: 500 } }).catch(() => []);
+      const list = sortAlbumTracks((rawList || []).map(normSong));
       if (list?.length) {
         const idx = list.findIndex(s => s.id === songId);
         if (idx >= 0) { startQueue(list, idx); return; }
@@ -957,12 +983,12 @@ async function viewSongs(seq) {
 async function viewAlbum(id, seq) {
   const [albumRaw, songsRaw, infoRes] = await Promise.all([
     nd(`album/${id}`),
-    nd('song', { params: { album_id: id, _sort: 'disc_number,track_number', _order: 'ASC', _end: 500 } }),
+    nd('song', { params: { album_id: id, _sort: 'album', _order: 'ASC', _end: 500 } }),
     api('getAlbumInfo2', { id }).catch(() => null),
   ]);
   if (seq !== state.serial) return null;
   const a = normAlbum(albumRaw);
-  const items = (songsRaw || []).map(normSong);
+  const items = sortAlbumTracks((songsRaw || []).map(normSong));
   state.currentAlbum = a;
   const notes = (infoRes?.albumInfo?.notes || '').replace(/<[^>]+>/g, '').trim();
   const genresHtml = (a.genres || []).length
@@ -1445,7 +1471,7 @@ function renderPlayer() {
     const isCur = Boolean(x && !x.isRadio && s?.id === x.id);
     el.classList.toggle('current', isCur);
     const idxEl = el.querySelector('.idx');
-    if (idxEl) idxEl.innerHTML = isCur ? eqHtml() : String(Number(el.dataset.index) + 1);
+    if (idxEl) idxEl.innerHTML = isCur ? eqHtml() : (el.dataset.num || String(Number(el.dataset.index) + 1));
     const heart = el.querySelector('[data-act=star]');
     if (heart && s) heart.classList.toggle('liked', Boolean(s.starred));
   }
@@ -1980,13 +2006,15 @@ document.addEventListener('click', safe(async e => {
     return;
   }
   if (act === 'albumPlay' || act === 'albumShuffle') {
-    const songs = await nd('song', { params: { album_id: val, _sort: 'disc_number,track_number', _order: 'ASC', _end: 500 } });
-    if (songs?.length) startQueue(act === 'albumShuffle' ? shuffleArray(songs) : songs, 0);
+    const raw = await nd('song', { params: { album_id: val, _sort: 'album', _order: 'ASC', _end: 500 } });
+    const songs = sortAlbumTracks((raw || []).map(normSong));
+    if (songs.length) startQueue(act === 'albumShuffle' ? shuffleArray(songs) : songs, 0);
     return;
   }
   if (act === 'artistPlay' || act === 'artistShuffle') {
-    const songs = await nd('song', { params: { artist_id: val, _sort: 'album,disc_number,track_number', _order: 'ASC', _end: 500 } });
-    if (songs?.length) startQueue(act === 'artistShuffle' ? shuffleArray(songs) : songs, 0);
+    const raw = await nd('song', { params: { artist_id: val, _sort: 'album', _order: 'ASC', _end: 500 } });
+    const songs = sortArtistTracks((raw || []).map(normSong));
+    if (songs.length) startQueue(act === 'artistShuffle' ? shuffleArray(songs) : songs, 0);
     return;
   }
   if (act === 'artistRadio') {
