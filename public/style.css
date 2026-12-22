@@ -1794,7 +1794,7 @@ nav button.active .soulMark { color: var(--accent); }
     color: var(--fg);
     font-weight: 400;
   }
-  [data-theme=apple] :is(nav, #lists) button svg { width: 16px; height: 16px; color: inherit; }
+  [data-theme=apple] :is(nav, #lists) button :is(svg, .soulMark) { width: 16px; height: 16px; color: inherit; }
   [data-theme=apple] :is(nav, #lists) button.active {
     background: var(--hover);
     box-shadow: inset 3px 0 var(--accent);
