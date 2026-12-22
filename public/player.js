@@ -527,7 +527,9 @@ const navPages = [
 ];
 
 function renderNav() {
-  const items = state.user?.isAdmin ? [...navPages, ['admin', 'shield', 'Админ']] : navPages;
+  const items = [...navPages];
+  if (state.user?.soulseek) items.push(['soulseek', 'download', 'Soulseek']);
+  if (state.user?.isAdmin) items.push(['admin', 'shield', 'Админ']);
   const activePage = (location.hash.slice(1) || 'home').split('/')[0];
   const liveCnt = state.nowPlaying.length;
   $('nav').innerHTML = items.map(([id, ico, name]) => {
@@ -788,6 +790,7 @@ async function route() {
     else if (page === 'playlist') html = await viewPlaylist(param, seq);
     else if (page === 'radios') html = await viewRadios(seq);
     else if (page === 'shares') html = await viewShares(seq);
+    else if (page === 'soulseek' && state.user?.soulseek) html = soulView();
     else if (page === 'admin' && state.user?.isAdmin) html = await viewAdmin(seq);
     else if (page === 'find') html = await viewSearch(param, seq);
     else if (page === 'queue') { setDrawer(true, 'queue'); return go('home'); }
@@ -795,6 +798,7 @@ async function route() {
 
     if (seq !== state.serial || html === null) return;
     main.innerHTML = html || empty('В библиотеке пока нет музыки');
+    bindSoul(page === 'soulseek' ? param : '');
     animateMain();
     renderPlayer();
   } catch (e) {
@@ -1306,9 +1310,213 @@ async function viewSearch(query, seq) {
   return html;
 }
 
+const soulApi = (op, body = {}) => api('soulseek/' + op, body, true);
+async function soulAdmin() {
+  const [cfg, users] = await Promise.all([soulApi('config'), nd('user', {params: {_sort:'userName', _order:'ASC', _end:10000}})]);
+  return `<form id="soulConfig">
+    <label class="check-row"><input type="checkbox" name="enabled" ${cfg.enabled ? 'checked' : ''}>Включить Soulseek</label>
+    <label>Адрес slskd<input name="url" type="url" placeholder="http://slskd:5030" value="${esc(cfg.url)}"></label>
+    <label>Ключ API<input name="key" type="password" autocomplete="new-password" placeholder="${cfg.url ? 'Оставьте пустым, чтобы сохранить ключ' : 'Ключ slskd'}"></label>
+    <p>Укажите адрес, доступный серверу Groovefold. Ключу нужны права на поиск и загрузку</p>
+    <fieldset><legend>Кто может искать и скачивать</legend>
+      <p>У администраторов доступ есть всегда</p>
+      ${users.filter(u => !u.isAdmin).map(u => `<label class="check-row"><input type="checkbox" name="users" value="${esc(u.id)}" ${cfg.users?.includes(u.id) ? 'checked' : ''}>${esc(u.userName)}</label>`).join('')}
+    </fieldset>
+    <div><button class="primary" value="save">Сохранить</button>
+    <button class="secondary" value="test">Проверить связь</button></div>
+    <output></output></form>`;
+}
+
+function soulView() {
+  return heading('Soulseek', state.user.isAdmin ? btn('soulConfig','settings-2','Подключение','','Подключение','secondary') : '') +
+    `<section id="soul">
+      <form id="soulSearch"><input name="query" type="search" aria-label="Поиск в Soulseek" placeholder="Исполнитель, альбом или трек" required minlength="2" maxlength="200">
+        <button class="primary">Найти</button></form>
+      <section id="soulQueue"></section>
+      <div class="slTools"><p id="soulStatus" role="status"></p><select hidden id="slFormat" aria-label="Формат"></select></div><div id="soulFiles"></div>
+    </section>`;
+}
+
+const slPlural = new Intl.PluralRules('ru');
+const slTracks = n => n + ' ' + ({one: 'трек', few: 'трека', many: 'треков'})[slPlural.select(n)];
+const slFormat = file => file.filename.split('.').pop().toUpperCase();
+const slSize = bytes => (bytes / 1048576).toFixed(1) + ' МБ';
+
+function soulRows(files, queued) {
+  const groups = new Map();
+  const format = $('slFormat').value;
+  files.forEach((file, i) => {
+    const {peer, filename, size, bitRate, bitDepth, sampleRate, length} = file;
+    if (format && format !== slFormat(file)) return;
+    const rate = sampleRate && (sampleRate / 1000).toLocaleString('ru');
+    const duration = length && Math.floor(length / 60) + ':' + String(length % 60).padStart(2, '0');
+    const quality = [bitRate && bitRate + ' кбит/с', bitDepth && bitDepth + ' бит',
+      rate && rate + ' кГц', duration].filter(Boolean).join(' · ');
+    const parts = filename.split(/[\\/]/);
+    const title = parts.pop().replace(/\.[^.]+$/, '');
+    const folder = parts.join('/');
+    const key = JSON.stringify([peer, folder]);
+    const sent = queued.has(JSON.stringify([peer, filename]));
+    const download = `<button type="button" data-file="${i}" aria-label="Скачать ${esc(title)}" title="${sent ? 'В очереди' : 'Скачать'}" ${sent ? 'disabled' : ''}>${icon(sent ? 'check' : 'download')}</button>`;
+    const name = `<span title="${esc(filename)}">${esc(title)}<small>${esc(quality)}</small></span>`;
+    if (!groups.has(key)) groups.set(key, {peer, folder, i, tracks: []});
+    groups.get(key).tracks.push(`<div class="slCut">${name}<span>${esc(slFormat(file))}</span><span>${slSize(size)}</span>${download}</div>`);
+  });
+  return [...groups].map(([key, {peer, folder, i, tracks}]) =>
+    `<section class="slGroup" data-group="${esc(key)}">
+      <div class="slBand">
+        <button type="button" class="slToggle" aria-expanded="true">
+          <span title="${esc(folder)}">${esc(folder.split('/').pop() || peer)}
+          <small>${esc(peer)} · ${slTracks(tracks.length)}</small></span>
+        </button>
+        ${folder ? `<button class="secondary" data-folder="${i}">${icon('folder')}Весь альбом</button>` : ''}
+      </div>
+      <div class="slTracks">${tracks.join('')}</div>
+    </section>`).join('');
+}
+
+function bindSoul(initialQuery) {
+  const form = $('soulConfig');
+  if (form) form.onsubmit = async e => {
+    e.preventDefault();
+    const fd = new FormData(form);
+    const op = e.submitter?.value || 'save';
+    const out = form.querySelector('output');
+    out.textContent = 'Проверяем настройки…';
+    try {
+      await soulApi(op, {...Object.fromEntries(fd), users:fd.getAll('users'), enabled:fd.has('enabled')});
+      if (op === 'save') {
+        form.elements.key.value = '';
+        form.elements.key.placeholder = 'Оставьте пустым, чтобы сохранить ключ';
+      }
+      out.textContent = op === 'save' ? 'Настройки сохранены' : 'slskd отвечает';
+    } catch (err) { out.textContent = err.message; }
+  };
+  const root = $('soul');
+  if (!root) return;
+  const list = $('soulFiles'), status = $('soulStatus'), queue = $('soulQueue');
+  let id, files = [], run = 0, queueTimer;
+  const queued = new Set();
+  const filter = $('slFormat');
+  const count = () => filter.value
+    ? files.filter(f => slFormat(f) === filter.value).length + ' из ' + files.length
+    : files.length;
+  const draw = () => {
+    const format = filter.value;
+    filter.hidden = !files.length;
+    filter.innerHTML = '<option value="">Все форматы</option>' + [...new Set(files.map(slFormat))].sort().map(f => `<option>${esc(f)}</option>`).join('');
+    filter.value = format;
+    const closed = new Set([...list.querySelectorAll('.slGroup:has([aria-expanded=false])')].map(g => g.dataset.group));
+    list.innerHTML = soulRows(files, queued);
+    for (const group of list.children) {
+      if (closed.has(group.dataset.group)) group.querySelector('.slToggle').setAttribute('aria-expanded', 'false');
+    }
+  };
+  filter.onchange = () => {
+    draw();
+    status.textContent = status.textContent.split(' · ')[0] + ' · ' + count();
+  };
+  async function refresh() {
+    clearTimeout(queueTimer);
+    if (!root.isConnected) return;
+    try {
+      const jobs = await soulApi('queue');
+      queue.innerHTML = jobs.length ? '<h3>Загрузки</h3>' + jobs.map(j => {
+        const pct = Math.round(j.percentComplete || 0);
+        const label = /Succeeded/.test(j.state) ? 'Готово' : /Errored|Rejected|Cancelled|TimedOut|Aborted/.test(j.state) ? 'Ошибка' : /InProgress/.test(j.state) ? pct + '%' : 'В очереди';
+        return `<div><span>${esc(j.filename.split(/[\\/]/).pop())}</span><progress max="100" value="${pct}"></progress>${label}</div>`;
+      }).join('') : '';
+      if (jobs.some(j => !/Completed/.test(j.state))) queueTimer = setTimeout(refresh, 3000);
+    } catch (err) { queue.textContent = err.message; }
+  }
+  refresh();
+  $('soulSearch').onsubmit = async e => {
+    e.preventDefault();
+    const token = ++run;
+    files = [];
+    draw();
+    status.textContent = 'Ищем в Soulseek…';
+    try {
+      const search = await soulApi('search', {query:e.target.elements.query.value});
+      if (token !== run) return;
+      id = search.id;
+      queue.textContent = '';
+      refresh();
+      for (let attempt = 0; attempt < 30 && root.isConnected && token === run; attempt++) {
+        const res = await soulApi('results', {id});
+        if (token !== run || !root.isConnected) return;
+        if (files.length !== res.files.length) {
+          files = res.files;
+          draw();
+        }
+        status.textContent = res.done && !files.length ? 'Ничего не найдено. Попробуйте другое название' :
+          (res.done ? 'Найдено' : 'Идёт поиск') + ' · ' + count();
+        if (res.done) return;
+        await new Promise(resolve => setTimeout(resolve, 1200));
+      }
+      if (token === run) status.textContent = 'Поиск остановлен · ' + count();
+    } catch (err) { if (token === run) status.textContent = err.message; }
+  };
+  if (initialQuery) {
+    $('soulSearch').elements.query.value = initialQuery;
+    $('soulSearch').requestSubmit();
+  }
+  list.onclick = safe(async e => {
+    const toggle = e.target.closest('.slToggle');
+    if (toggle) {
+      toggle.setAttribute('aria-expanded', String(toggle.getAttribute('aria-expanded') !== 'true'));
+      return;
+    }
+    const folder = e.target.closest('[data-folder]');
+    if (folder) {
+      const {peer, filename} = files[folder.dataset.folder];
+      const request = {id, peer, filename};
+      dialog('Папка альбома', '<p id="slLoading">Запрашиваем список треков…</p>');
+      const loading = $('slLoading');
+      try {
+        const {tracks, token} = await soulApi('folder', request);
+        if (!modal.open || !loading.isConnected || !root.isConnected) return;
+        const names = Object.keys(tracks).sort((a,b) => a.localeCompare(b, 'ru', {numeric:true}));
+        const total = Object.values(tracks).reduce((a,b) => a + b, 0);
+        dialog('Папка альбома', `<p class="slPath">${esc(filename.split('\\').slice(-2,-1)[0])} · ${esc(peer)}</p>
+          <div class="slAlbum">${names.map(n => `<div><span>${esc(n.split('\\').pop())}</span>${slSize(tracks[n])}</div>`).join('')}</div>
+          <button class="primary" id="slBatch">Скачать всё · ${slTracks(names.length)} · ${slSize(total)}</button><p id="slError"></p>`);
+        $('slBatch').onclick = async ev => {
+          const batch = ev.target;
+          batch.disabled = true;
+          try {
+            await soulApi('download', {...request, token});
+            names.forEach(n => queued.add(JSON.stringify([peer,n])));
+            if (batch.isConnected) modal.close();
+            if (root.isConnected) { draw(); refresh(); }
+            notify('Альбом передан в slskd');
+          } catch (err) {
+            batch.disabled = false;
+            if (batch.isConnected) $('slError').textContent = err.message;
+          }
+        };
+      } catch (err) { loading.textContent = err.message; }
+      return;
+    }
+    const button = e.target.closest('[data-file]');
+    if (!button) return;
+    const {peer, filename} = files[button.dataset.file];
+    button.disabled = true;
+    try {
+      await soulApi('download', {id, peer, filename});
+      queued.add(JSON.stringify([peer, filename]));
+      button.innerHTML = icon('check');
+      button.title = 'В очереди';
+      notify('Передано в slskd');
+      refresh();
+    } catch (err) { button.disabled = false; throw err; }
+  });
+}
+
 async function viewAdmin(seq) {
   const tabs = [
     ['users', 'Пользователи'],
+    ['soulseek', 'Soulseek'],
     ['players', 'Плееры'],
     ['transcoding', 'Транскодирование'],
     ['missing', 'Пропавшие файлы'],
@@ -1319,6 +1527,7 @@ async function viewAdmin(seq) {
   );
   html += `<div class="toolbar"><div class="tabs">${tabs.map(([k, l]) => `<button type="button" class="${state.adminTab === k ? 'active' : ''}" data-act="adminTab" data-val="${k}">${l}</button>`).join('')}</div></div>`;
 
+  if (state.adminTab === 'soulseek') return html + await soulAdmin();
   if (state.adminTab === 'users') {
     const users = await nd('user', { params: { _sort: 'userName', _order: 'ASC', _end: 200 } }) || [];
     if (seq !== state.serial) return null;
@@ -2045,6 +2254,7 @@ document.addEventListener('click', safe(async e => {
   if (act === 'artistsOrder') { state.artistsState.order = state.artistsState.order === 'ASC' ? 'DESC' : 'ASC'; return route(); }
   if (act === 'artistsPage') { state.artistsState.page = Math.max(0, Number(val)); return route(); }
   if (act === 'likesTab') { state.likesTab = val; return route(); }
+  if (act === 'soulConfig') { state.adminTab = 'soulseek'; return go('admin'); }
   if (act === 'adminTab') { state.adminTab = val; return route(); }
   if (act === 'refreshFolders') { state.folderSongs = null; return route(); }
   if (act === 'playFolder' || act === 'shuffleFolder') {

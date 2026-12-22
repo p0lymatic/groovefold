@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="248" height="48" viewBox="0 0 248 48" role="img" aria-label="Установить с агентом">
+  <rect width="248" height="48" rx="10" fill="#29df77"/>
+  <path d="m18 18 6 6-6 6m10 0h8M218 24h14m-6-6 6 6-6 6" fill="none" stroke="#07130c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="126" y="30" text-anchor="middle" font-family="Arial,sans-serif" font-weight="600" font-size="15" fill="#07130c">Установить с агентом</text>
+</svg>

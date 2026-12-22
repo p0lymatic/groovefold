@@ -1,10 +1,11 @@
 import json
+import uuid
 import os
 import secrets
 import tempfile
 import time
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 from aiohttp import web, ClientSession, ClientTimeout, ClientError, DummyCookieJar
 
 ND = os.getenv("NAVIDROME_URL", "http://127.0.0.1:4343").rstrip("/")
@@ -381,7 +382,7 @@ async def subsonic_api(req):
                 "user": user_info,
             }
             _save_sessions()
-            resp = web.json_response(user_info)
+            resp = web.json_response(dict(user_info, soulseek=slsk_allowed(user_info, slsk_config())))
             _set_session_cookie(resp, new_sid)
             return resp
 
@@ -401,7 +402,7 @@ async def subsonic_api(req):
                     _update_jwt(sess, r.headers)
             sess["expires"] = wall_now + SESSION_TTL
             _save_sessions()
-            resp = web.json_response(sess["user"])
+            resp = web.json_response(dict(sess["user"], soulseek=slsk_allowed(sess["user"], slsk_config())))
             _set_session_cookie(resp, sid)
             return resp
         if name not in ALL_METHODS:
@@ -551,9 +552,172 @@ async def index_handler(_req):
     return web.FileResponse(STATIC_DIR / "index.html")
 
 
+SLSK_FILE = (Path(SESSION_FILE).parent if SESSION_FILE else Path.home() / ".groovefold") / "slskd.json"
+
+
+def slsk_config():
+    try:
+        return json.loads(SLSK_FILE.read_text())
+    except FileNotFoundError:
+        return {}
+
+
+def slsk_allowed(user, cfg):
+    return user["isAdmin"] or bool(cfg.get("enabled") and user["id"] and user["id"] in cfg["users"])
+
+
+def slsk_error(message, status=400):
+    return web.json_response({"error": message}, status=status)
+
+
+async def slsk_call(req, cfg, path, body=None, *, discard=False):
+    async with req.app["client"].request(
+        "GET" if body is None else "POST", cfg["url"] + "/api/v0/" + path,
+        headers={"X-API-Key": cfg["key"]}, json=body, allow_redirects=False,
+        timeout=ClientTimeout(total=12),
+    ) as response:
+        if response.status in (401, 403):
+            raise web.HTTPBadGateway(text=json.dumps({"error": "Проверьте ключ API и его права"}), content_type="application/json")
+        if not 200 <= response.status < 300:
+            raise ClientError()
+        if not discard:
+            return await response.json()
+
+
+def slsk_audio(item):
+    return not item.get("isLocked") and Path(item["filename"]).suffix.lower() in {
+        ".mp3", ".flac", ".wav", ".aac", ".ogg", ".opus", ".m4a", ".alac", ".aiff", ".ape", ".wv"
+    }
+
+
+async def soulseek(req):
+    _check_csrf(req)
+    sid, session = _get_session(req)
+    if not session:
+        raise web.HTTPUnauthorized()
+    user = session["user"]
+    cfg = slsk_config()
+    op = req.match_info["op"]
+    try:
+        data = await req.json()
+        if not isinstance(data, dict):
+            raise web.HTTPBadRequest()
+        if op in ("config", "save", "test"):
+            if not user["isAdmin"]:
+                raise web.HTTPForbidden()
+            if op == "config":
+                return web.json_response({k: v for k, v in cfg.items() if k != "key"})
+            url = str(data.get("url", "")).strip().rstrip("/")
+            parsed = urlsplit(url)
+            key = data.get("key") or (cfg.get("key") if url == cfg.get("url") else "")
+            users = data.get("users", [])
+            if not isinstance(users, list) or not all(isinstance(u, str) and u for u in users):
+                raise web.HTTPBadRequest()
+            candidate = dict(url=url, key=key, users=users, enabled=data.get("enabled") is True)
+            if candidate["enabled"] or op == "test" or url:
+                if parsed.scheme not in ("http", "https") or not parsed.hostname or parsed.username or parsed.query or parsed.fragment:
+                    return slsk_error("Укажите адрес slskd с http:// или https://")
+                if not isinstance(key, str) or not key or not key.isprintable():
+                    return slsk_error("Введите ключ API для этого адреса")
+                if candidate["enabled"] or op == "test":
+                    if not isinstance(await slsk_call(req, candidate, "searches"), list):
+                        return slsk_error("Проверьте адрес slskd")
+            if op == "save":
+                SLSK_FILE.parent.mkdir(parents=True, exist_ok=True)
+                with tempfile.NamedTemporaryFile(mode="w", dir=SLSK_FILE.parent, delete=False) as f:
+                    json.dump(candidate, f)
+                os.replace(f.name, SLSK_FILE)
+            return web.json_response({})
+
+        if not slsk_allowed(user, cfg):
+            return slsk_error("Нет доступа к Soulseek", 403)
+        if not cfg.get("enabled"):
+            return slsk_error("Подключите slskd в разделе «Админ → Soulseek»")
+        searches = req.app["slsk_searches"]
+        jobs = req.app["slsk_jobs"]
+        owner = (cfg["url"], user["id"] or user["username"])
+        if op == "search":
+            query = str(data.get("query", "")).strip()
+            if not 2 <= len(query) <= 200:
+                return slsk_error("Введите от 2 до 200 символов")
+            search_id = str(uuid.uuid4())
+            searches[sid] = (search_id, owner, {}, {})
+            for old in list(searches):
+                if old not in sessions:
+                    del searches[old]
+            await slsk_call(req, cfg, "searches", dict(id=search_id, searchText=query,
+                fileLimit=500, responseLimit=100, searchTimeout=15000, filterResponses=True,
+                maximumPeerQueueLength=1000000, minimumPeerUploadSpeed=0, minimumResponseFileCount=1))
+            return web.json_response({"id": search_id})
+        if op == "queue":
+            mine = jobs.get(owner, [])
+            rows = []
+            if mine:
+                for peer in await slsk_call(req, cfg, "transfers/downloads"):
+                    for directory in peer.get("directories", []):
+                        for item in directory["files"]:
+                            if (peer["username"], item["filename"]) in mine:
+                                rows.append({k: item.get(k) for k in ("filename", "state", "percentComplete")})
+            return web.json_response(rows)
+        current = searches.get(sid)
+        if not current or current[:2] != (data.get("id"), owner):
+            return slsk_error("Повторите поиск")
+        search_id, _, files, album = current
+        if op == "results":
+            result = await slsk_call(req, cfg, f"searches/{search_id}?includeResponses=true")
+            for peer in result.get("responses") or []:
+                name = peer["username"]
+                if not name or name in (".", "..") or "/" in name or "\\" in name:
+                    continue
+                for item in peer.get("files") or []:
+                    path = item["filename"]
+                    if slsk_audio(item) and len(files) < 500:
+                        meta = {k: item.get(k) for k in ("size", "bitRate", "bitDepth", "sampleRate", "length")}
+                        files[name, path] = dict(peer=name, filename=path, **meta)
+            return web.json_response(dict(done=result["isComplete"], files=list(files.values())))
+        peer, path = data.get("peer"), data.get("filename")
+        if (peer, path) not in files:
+            raise web.HTTPForbidden()
+        if op == "folder":
+            directory, sep, _ = path.rpartition("\\")
+            if not directory or ".." in directory.split(sep):
+                return slsk_error("Папка недоступна")
+            folders = await slsk_call(req, cfg, "users/" + quote(peer, safe="") + "/directory",
+                                      {"directory": directory})
+            tracks = {}
+            for folder in folders:
+                if folder["name"].rstrip(sep) != directory:
+                    continue
+                for item in folder["files"]:
+                    name = item["filename"].split(sep)[-1]
+                    if slsk_audio(item) and "/" not in name:
+                        tracks[directory + sep + name] = item["size"]
+            if not tracks or len(tracks) > 500:
+                return slsk_error("Папка пуста или содержит больше 500 треков")
+            album.clear()
+            album.update(peer=peer, path=path, tracks=tracks, token=secrets.token_hex(16))
+            return web.json_response(album)
+        if op == "download":
+            tracks = {path: files[peer, path]["size"]}
+            if "token" in data:
+                if not album or (peer, path, data["token"]) != (album["peer"], album["path"], album["token"]):
+                    return slsk_error("Откройте папку заново")
+                tracks = album["tracks"]
+            await slsk_call(req, cfg, "transfers/downloads/" + quote(peer, safe=""),
+                            [dict(filename=k, size=v) for k, v in tracks.items()], discard=True)
+            jobs[owner] = (jobs.get(owner, []) + [(peer, k) for k in tracks])[-500:]
+            return web.json_response({})
+        raise web.HTTPNotFound()
+    except (ClientError, TimeoutError, ValueError, KeyError, TypeError, AttributeError):
+        return slsk_error("Нет ответа от slskd. Проверьте адрес и подключение", 502)
+
+
 def create_app():
     app = web.Application(client_max_size=131072, middlewares=[static_headers])
     app.cleanup_ctx.append(lifecycle)
+    app["slsk_searches"] = {}
+    app["slsk_jobs"] = {}
+    app.router.add_post(("/api" if SERVE_STATIC else "") + "/soulseek/{op}", soulseek)
     app.router.add_get("/healthz", healthz)
 
     if SERVE_STATIC:

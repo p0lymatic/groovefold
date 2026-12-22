@@ -2,6 +2,8 @@
 
 # Groovefold
 
+[![Install with an agent](docs/install-en.svg)](docs/install-en.md)
+
 A lightweight, multi-theme web player for [Navidrome](https://www.navidrome.org/) (0.63+) with a built-in BFF proxy, full WebUI feature coverage, and keyboard controls that work on both QWERTY and Cyrillic layouts.
 
 No React build step, no Node toolchain in production — just a small `aiohttp` proxy and plain HTML/CSS/JS.
