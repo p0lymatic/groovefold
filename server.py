@@ -1,3 +1,5 @@
+import io
+import zipfile
 import json
 import uuid
 import os
@@ -591,24 +593,45 @@ async def ui_asset(req):
     return web.FileResponse(STATIC_DIR / name)
 
 
-async def github_text(client, url, accept):
-    async with client.get(url, headers={"Accept": accept}, allow_redirects=False,
-                          timeout=ClientTimeout(total=15)) as response:
+async def github_archive(client):
+    url = f"https://codeload.github.com/{UI_REPO}/zip/refs/heads/main"
+    async with client.get(url, allow_redirects=False, timeout=ClientTimeout(total=30)) as response:
         if response.status != 200:
             raise ValueError
         data = bytearray()
         async for chunk in response.content.iter_chunked(65536):
             data.extend(chunk)
-            if len(data) > 2_000_000:
+            if len(data) > 16_000_000:
                 raise ValueError
-        if not data.strip():
-            raise ValueError
-        return data.decode("utf-8")
+        return data
+
+
+def read_ui_archive(data):
+    import re
+    import zlib
+    files = {}
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            sha = archive.comment.decode("ascii")
+            if not re.fullmatch("[0-9a-f]{40}", sha):
+                raise ValueError
+            # Read only known assets in memory. Never extract paths from the archive.
+            for name in UI_FILES:
+                info = archive.getinfo(f"groovefold-main/public/{name}")
+                if info.file_size > 2_000_000 or info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+                    raise ValueError
+                files[name] = archive.read(info).decode("utf-8")
+                if not files[name].strip():
+                    raise ValueError
+    except (zipfile.BadZipFile, KeyError, RuntimeError, EOFError, zlib.error) as exc:
+        raise ValueError from exc
+    if not all(name in files["index.html"] for name in ("player.js", "icons.js", "style.css")):
+        raise ValueError
+    return sha, files
 
 
 async def update_ui(req):
     import asyncio
-    import re
     _check_csrf(req)
     _, session = _get_session(req)
     if not session:
@@ -621,15 +644,8 @@ async def update_ui(req):
     async with ui["lock"]:
         client = req.app["client"]
         try:
-            sha = (await github_text(client, f"https://api.github.com/repos/{UI_REPO}/commits/main",
-                                     "application/vnd.github.sha")).strip()
-            if not re.fullmatch("[0-9a-f]{40}", sha):
-                raise ValueError
-            root = f"https://raw.githubusercontent.com/{UI_REPO}/{sha}/public/"
-            contents = await asyncio.gather(*(github_text(client, root + name, "*/*") for name in UI_FILES))
-            files = dict(zip(UI_FILES, contents))
-            if not all(name in files["index.html"] for name in ("player.js", "icons.js", "style.css")):
-                raise ValueError
+            data = await github_archive(client)
+            sha, files = await asyncio.to_thread(read_ui_archive, data)
         except (ClientError, TimeoutError, ValueError):
             return web.json_response({"error": "Не удалось загрузить интерфейс с GitHub"}, status=502)
         try:

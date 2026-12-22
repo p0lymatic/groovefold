@@ -1,3 +1,5 @@
+import io
+import zipfile
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,7 +15,7 @@ class UIUpdateTest(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as directory, patch.multiple(
             server, SERVE_STATIC=True, UI_CACHE=Path(directory) / "ui.json",
             PLAYER_ORIGIN="https://player.test", SESSION_FILE=""
-        ), patch.object(server, "_get_session") as auth, patch.object(server, "github_text") as fetch:
+        ), patch.object(server, "_get_session") as auth, patch.object(server, "github_archive") as fetch:
             headers = {"X-Player": "1", "Origin": server.PLAYER_ORIGIN}
             async with TestClient(TestServer(server.create_app())) as client:
                 url = "/api/admin/ui"
@@ -24,10 +26,16 @@ class UIUpdateTest(unittest.IsolatedAsyncioTestCase):
                 auth.return_value = None, {"user": {"isAdmin": True}}
                 self.assertEqual((await client.post(url)).status, 403)
                 fetch.assert_not_called()
-                fetch.side_effect = ["a" * 40, "player.js icons.js style.css"] + ["updated"] * 6
+                data = io.BytesIO()
+                with zipfile.ZipFile(data, "w", zipfile.ZIP_DEFLATED) as archive:
+                    archive.comment = b"a" * 40
+                    for name in server.UI_FILES:
+                        body = "player.js icons.js style.css" if name == "index.html" else "updated"
+                        archive.writestr("groovefold-main/public/" + name, body)
+                fetch.return_value = data.getvalue()
                 self.assertEqual((await client.post(url, headers=headers)).status, 200)
                 self.assertEqual(server.load_ui()["player.js"], "updated")
-                fetch.side_effect = ValueError
+                fetch.return_value = b"corrupt archive"
                 self.assertEqual((await client.post(url, headers=headers)).status, 502)
                 self.assertEqual(await (await client.get("/player.js")).text(), "updated")
                 self.assertEqual((await client.get("/ui.json")).status, 404)
