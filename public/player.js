@@ -103,9 +103,18 @@ function setRangePct(el, pct) {
   if (el) el.style.setProperty('--p', `${Math.min(100, Math.max(0, pct))}%`);
 }
 
+const desktop = matchMedia('(min-width: 721px)');
+function positionHeader() {
+  const header = document.querySelector('#app header');
+  const target = desktop.matches && document.documentElement.matches('[data-theme|=apple]') ? $('nav') : main;
+  if (header.nextElementSibling !== target) target.before(header);
+}
+desktop.addEventListener('change', positionHeader);
+
 function applyTheme(key) {
   if (!Object.hasOwn(themes, key)) key = 'spotify';
   document.documentElement.dataset.theme = key;
+  positionHeader();
   prefSet('gfTheme', key);
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) metaTheme.content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
@@ -824,7 +833,16 @@ async function viewHome(seq) {
 
   if (pool?.length) {
     const pick = normAlbum(pool[Math.floor(Date.now() / 86400000) % pool.length]);
-    html += `<div class="feature">
+    const picks = [...new Map([pick, ...recent.map(normAlbum), ...rand.map(normAlbum)]
+      .map(album => [album.id, album])).values()].slice(0, 4);
+    html += `<section class="apple-picks">
+      <h1>Главная</h1><h2>Для вас</h2>
+      <div class="pick-row">${picks.map((album, i) => `
+        <button type="button" data-act="go" data-val="album/${esc(album.id)}">
+          ${coverHtml(album.coverArt, 'disc-3', 640)}
+          <span class="label"><small>${i ? esc(album.artist) : 'Альбом дня'}</small><b>${esc(album.name)}</b></span>
+        </button>`).join('')}</div>
+    </section><div class="feature">
       <button type="button" class="cover-btn" data-act="go" data-val="album/${esc(pick.id)}">${coverHtml(pick.coverArt, 'disc-3', 480)}</button>
       <section>
         <small>Альбом дня</small>
@@ -842,14 +860,19 @@ async function viewHome(seq) {
   const entries = npRes?.nowPlaying?.entry || [];
   state.nowPlaying = entries;
   updateLiveIndicators(entries);
-  if (entries.length) {
-    html += heading('Сейчас слушают', btn('go', 'headphones', 'Все слушатели', 'live', 'Открыть', 'secondary')) + liveCardsHtml(entries, true);
+  const shelves = [];
+  function shelf(title, albums, kind, actions = '') {
+    if (albums?.length) shelves.push(`<section class="${kind}">${heading(title, actions)}
+      <div class="grid">${albums.map(albumTile).join('')}</div></section>`);
   }
-
-  if (recent?.length) html += heading('Недавно добавлено', btn('go', 'layout-grid', 'Все альбомы', 'albums', 'Все', 'secondary')) + `<div class="grid">${recent.map(albumTile).join('')}</div>`;
-  if (played?.length && played.some(a => a.playCount > 0)) html += heading('Недавно слушали') + `<div class="grid">${played.filter(a => a.playCount > 0).slice(0, 12).map(albumTile).join('')}</div>`;
-  if (freq?.length && freq.some(a => a.playCount > 0)) html += heading('Часто слушаете') + `<div class="grid">${freq.filter(a => a.playCount > 0).slice(0, 12).map(albumTile).join('')}</div>`;
-  if (rand?.length) html += heading('Случайный выбор') + `<div class="grid">${rand.map(albumTile).join('')}</div>`;
+  if (entries.length) {
+    shelves.push('<section>' + heading('Сейчас слушают', btn('go', 'headphones', 'Все слушатели', 'live', 'Открыть', 'secondary')) + liveCardsHtml(entries, true) + '</section>');
+  }
+  shelf('Недавно добавлено', recent, 'added', btn('go', 'layout-grid', 'Все альбомы', 'albums', 'Все', 'secondary'));
+  shelf('Недавно слушали', played.filter(a => a.playCount > 0), 'played');
+  shelf('Часто слушаете', freq.filter(a => a.playCount > 0), 'frequent');
+  shelf('Случайный выбор', rand, 'random');
+  html += `<div class="home-shelves">${shelves.join('')}</div>`;
   return html;
 }
 
