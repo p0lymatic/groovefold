@@ -11,6 +11,11 @@ import server
 
 
 class UIUpdateTest(unittest.IsolatedAsyncioTestCase):
+    async def test_retry(self):
+        with patch.object(server, "fetch_archive", side_effect=[TimeoutError, b"zip"]) as fetch:
+            self.assertEqual(await server.github_archive(None), b"zip")
+            self.assertEqual(fetch.call_count, 2)
+
     async def test_publish(self):
         with tempfile.TemporaryDirectory() as directory, patch.multiple(
             server, SERVE_STATIC=True, UI_CACHE=Path(directory) / "ui.json",

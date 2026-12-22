@@ -594,8 +594,17 @@ async def ui_asset(req):
 
 
 async def github_archive(client):
+    for attempt in range(3):
+        try:
+            return await fetch_archive(client)
+        except (ClientError, TimeoutError):
+            if attempt == 2:
+                raise
+
+
+async def fetch_archive(client):
     url = f"https://codeload.github.com/{UI_REPO}/zip/refs/heads/main"
-    async with client.get(url, allow_redirects=False, timeout=ClientTimeout(total=30)) as response:
+    async with client.get(url, allow_redirects=False, timeout=ClientTimeout(total=12, sock_connect=4)) as response:
         if response.status != 200:
             raise ValueError
         data = bytearray()
