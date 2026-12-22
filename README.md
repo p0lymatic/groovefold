@@ -25,7 +25,8 @@ Switching themes changes layout structure, navigation placement, and player posi
 
 ## Features
 
-- **Home**: album of the day, live now-playing strip, recently added, recently played, most played, and random picks.
+- **Home**: album of the day, live now-playing strip (with one-click play and follow), recently added, recently played, most played, and random picks.
+- **Live listeners & Follow mode**: dedicated `Слушают` view that polls `getNowPlaying` every few seconds, shows a live listener count in the header and sidebar, lets you jump straight into what someone is playing, or follow them so Groovefold switches tracks along with them automatically. Sends periodic `now playing` heartbeats while you listen.
 - **Albums & Songs**: filter presets (recent, frequent, random, top rated, starred), genre filter, sorting, grid/list toggle for albums, real server-side pagination via `X-Total-Count`.
 - **Album & Artist pages**: cover lightbox, multi-disc grouping, star & 5-star ratings, notes/biographies, top tracks, artist radio (`getSimilarSongs2`), similar artists, ZIP downloads.
 - **Genres & Folders**: genre directory with counts and a hierarchical folder browser built from track paths.

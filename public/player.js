@@ -64,6 +64,12 @@ const state = {
   currentArtist: null,
   currentRadios: [],
   currentShares: [],
+  nowPlaying: [],
+  followingUser: '',
+  followLastId: '',
+  heartbeatTimer: null,
+  followTimer: null,
+  liveSig: '',
 };
 
 const PAGE_SIZE = 50;
@@ -144,7 +150,13 @@ function signedOut() {
   clearTimeout(state.searchTimer);
   clearTimeout(state.queueSaveTimer);
   clearInterval(state.activityTimer);
+  clearInterval(state.heartbeatTimer);
+  clearInterval(state.followTimer);
   state.user = null;
+  state.nowPlaying = [];
+  state.followingUser = '';
+  state.followLastId = '';
+  state.liveSig = '';
   state.serial++;
   state.queue = [];
   state.songs = [];
@@ -468,6 +480,7 @@ $('auth').onsubmit = async e => {
 
 const navPages = [
   ['home', 'house', 'Главная'],
+  ['live', 'headphones', 'Слушают'],
   ['albums', 'disc-3', 'Альбомы'],
   ['songs', 'music-2', 'Треки'],
   ['artists', 'mic-2', 'Артисты'],
@@ -482,9 +495,11 @@ const navPages = [
 function renderNav() {
   const items = state.user?.isAdmin ? [...navPages, ['admin', 'shield', 'Админ']] : navPages;
   const activePage = (location.hash.slice(1) || 'home').split('/')[0];
+  const liveCnt = state.nowPlaying.length;
   $('nav').innerHTML = items.map(([id, ico, name]) => {
     const active = activePage === id || (id === 'albums' && activePage === 'album') || (id === 'artists' && activePage === 'artist') || (id === 'genres' && activePage === 'genre') || (id === 'playlists' && activePage === 'playlist');
-    return `<button type="button" class="${active ? 'active' : ''}" data-act="go" data-val="${id}">${icon(ico)}<span>${name}</span></button>`;
+    const badge = id === 'live' && liveCnt ? `<span class="nav-count">${liveCnt}</span>` : '';
+    return `<button type="button" class="${active ? 'active' : ''}" data-act="go" data-val="${id}">${icon(ico)}<span>${name}</span>${badge}</button>`;
   }).join('');
 
   const curPl = activePage === 'playlist' ? (location.hash.slice(1).split('/')[1] || '') : '';
@@ -536,12 +551,133 @@ function scheduleQueueSave() {
   }, 1500);
 }
 
+function renderFollowPill() {
+  const pill = $('followPill');
+  if (!pill) return;
+  if (state.followingUser) {
+    $('followLabel').textContent = `Слежу: ${state.followingUser}`;
+    pill.hidden = false;
+  } else {
+    pill.hidden = true;
+  }
+}
+
+function nowPlayingSig(entries) {
+  return (entries || []).map(e => `${e.username}:${e.id}:${e.minutesAgo || 0}`).join('|');
+}
+
+function liveCardsHtml(entries, compact = false) {
+  if (!entries.length) return '';
+  return `<div class="${compact ? 'np-strip' : 'live-grid'}">` + entries.map((e, idx) => {
+    const isSelf = e.username === state.user?.username;
+    const isFollow = state.followingUser === e.username;
+    const who = [e.username, e.playerName || ''].filter(Boolean).join(' · ');
+    const mins = e.minutesAgo ? `${e.minutesAgo} мин. назад` : 'прямо сейчас';
+    return `<div class="${compact ? 'np-card' : 'live-card'}">
+      <div class="live-card-top">
+        ${coverHtml(e.coverArt || ('mf-' + e.id), 'music-2', compact ? 120 : 200)}
+        <span class="label">
+          <b>${esc(e.title || 'Без названия')}</b>
+          <small>${esc(e.artist || '')}</small>
+          <small class="live-who">${esc(who)} · ${esc(mins)}</small>
+        </span>
+      </div>
+      <div class="live-card-actions">
+        ${btn('playNowItem', 'play', 'Слушать этот трек', e.id, 'Слушать', 'primary')}
+        ${!isSelf ? btn('followUser', isFollow ? 'x' : 'headphones', isFollow ? 'Перестать следить' : 'Следить за пользователем', e.username, isFollow ? 'Отписаться' : 'Следить', isFollow ? 'danger' : 'secondary') : ''}
+        ${e.albumId ? btn('go', 'disc-3', 'К альбому', 'album/' + e.albumId, '', 'secondary') : ''}
+      </div>
+    </div>`;
+  }).join('') + `</div>`;
+}
+
+async function playBySongId(songId, albumId = '') {
+  if (!songId) return;
+  try {
+    if (albumId) {
+      const list = await nd('song', { params: { album_id: albumId, _sort: 'disc_number,track_number', _order: 'ASC', _end: 500 } }).catch(() => []);
+      if (list?.length) {
+        const idx = list.findIndex(s => s.id === songId);
+        if (idx >= 0) { startQueue(list, idx); return; }
+      }
+    }
+    const s = await nd(`song/${songId}`);
+    if (s) { startQueue([s], 0); return; }
+  } catch {}
+  try {
+    const r = await api('getSong', { id: songId });
+    if (r?.song) startQueue([r.song], 0);
+  } catch {
+    notify('Не удалось открыть трек');
+  }
+}
+
+function setFollowUser(username) {
+  clearInterval(state.followTimer);
+  if (!username || state.followingUser === username) {
+    state.followingUser = '';
+    state.followLastId = '';
+    renderFollowPill();
+    if ((location.hash.slice(1) || 'home').split('/')[0] === 'live') updateLiveViewIfOpen();
+    if (username) notify('Вы перестали следить за ' + username);
+    return;
+  }
+  state.followingUser = username;
+  state.followLastId = '';
+  renderFollowPill();
+  notify(`Слежу за ${username}`);
+  const syncFollow = async () => {
+    if (!state.followingUser || !state.user) return;
+    try {
+      const np = await api('getNowPlaying');
+      const entries = np?.nowPlaying?.entry || [];
+      state.nowPlaying = entries;
+      updateLiveIndicators(entries);
+      const match = entries.find(e => e.username === state.followingUser);
+      if (match && match.id && match.id !== state.followLastId) {
+        const first = !state.followLastId;
+        state.followLastId = match.id;
+        await playBySongId(match.id, match.albumId || '');
+        if (!first) notify(`${state.followingUser}: «${match.title}»`);
+      }
+      if ((location.hash.slice(1) || 'home').split('/')[0] === 'live') updateLiveViewIfOpen();
+    } catch {}
+  };
+  syncFollow();
+  state.followTimer = setInterval(syncFollow, 5000);
+  if ((location.hash.slice(1) || 'home').split('/')[0] === 'live') updateLiveViewIfOpen();
+}
+
+function updateLiveIndicators(entries, scanning = false) {
+  const count = entries.length;
+  const lc = $('liveCount');
+  if (lc) {
+    lc.textContent = String(count);
+    lc.hidden = count === 0;
+  }
+  $('activityDot').hidden = !scanning;
+  renderNav();
+}
+
+function updateLiveViewIfOpen() {
+  const wrap = $('liveWrap');
+  if (!wrap) return;
+  const sig = nowPlayingSig(state.nowPlaying) + '#' + state.followingUser;
+  if (sig === state.liveSig) return;
+  state.liveSig = sig;
+  wrap.innerHTML = state.nowPlaying.length
+    ? liveCardsHtml(state.nowPlaying, false)
+    : empty('Сейчас никто ничего не слушает. Когда кто-то включит трек, он появится здесь автоматически.');
+}
+
 async function checkActivityDot() {
   if (!state.user) return;
   try {
     const [np, sc] = await Promise.all([api('getNowPlaying'), api('getScanStatus')]);
-    const active = Boolean(sc?.scanStatus?.scanning || np?.nowPlaying?.entry?.length);
-    $('activityDot').hidden = !active;
+    const entries = np?.nowPlaying?.entry || [];
+    state.nowPlaying = entries;
+    updateLiveIndicators(entries, Boolean(sc?.scanStatus?.scanning));
+    if ((location.hash.slice(1) || 'home').split('/')[0] === 'live') updateLiveViewIfOpen();
   } catch {}
 }
 
@@ -551,13 +687,21 @@ async function enter(user) {
   $('login').hidden = true;
   $('app').hidden = false;
   renderNav();
+  renderFollowPill();
   renderPlayer();
   updateVolumeUI();
   safe(refreshLists)();
   safe(restoreQueue)();
   safe(checkActivityDot)();
   clearInterval(state.activityTimer);
-  state.activityTimer = setInterval(() => { if (state.user && !document.hidden) checkActivityDot(); }, 30000);
+  state.activityTimer = setInterval(() => { if (state.user && !document.hidden) checkActivityDot(); }, 8000);
+  clearInterval(state.heartbeatTimer);
+  state.heartbeatTimer = setInterval(() => {
+    const cur = current();
+    if (state.user && cur && !cur.isRadio && !A.paused) {
+      api('scrobble', { id: cur.id, submission: false }, true).catch(() => {});
+    }
+  }, 45000);
   await route();
 }
 
@@ -595,6 +739,7 @@ async function route() {
   try {
     let html = '';
     if (page === 'home') html = await viewHome(seq);
+    else if (page === 'live') html = await viewLive(seq);
     else if (page === 'albums') html = await viewAlbums(seq);
     else if (page === 'songs') html = await viewSongs(seq);
     else if (page === 'album') html = await viewAlbum(param, seq);
@@ -655,16 +800,41 @@ async function viewHome(seq) {
   }
 
   const entries = npRes?.nowPlaying?.entry || [];
+  state.nowPlaying = entries;
+  updateLiveIndicators(entries);
   if (entries.length) {
-    html += heading('Сейчас слушают') + `<div class="np-strip">` + entries.map(e =>
-      `<div class="np-card">${coverHtml(e.coverArt, 'music-2', 120)}<span class="label"><b>${esc(e.title)}</b><small>${esc(e.artist)} · ${esc(e.username)}</small></span></div>`
-    ).join('') + `</div>`;
+    html += heading('Сейчас слушают', btn('go', 'headphones', 'Все слушатели', 'live', 'Открыть', 'secondary')) + liveCardsHtml(entries, true);
   }
 
   if (recent?.length) html += heading('Недавно добавлено', btn('go', 'layout-grid', 'Все альбомы', 'albums', 'Все', 'secondary')) + `<div class="grid">${recent.map(albumTile).join('')}</div>`;
   if (played?.length && played.some(a => a.playCount > 0)) html += heading('Недавно слушали') + `<div class="grid">${played.filter(a => a.playCount > 0).slice(0, 12).map(albumTile).join('')}</div>`;
   if (freq?.length && freq.some(a => a.playCount > 0)) html += heading('Часто слушаете') + `<div class="grid">${freq.filter(a => a.playCount > 0).slice(0, 12).map(albumTile).join('')}</div>`;
   if (rand?.length) html += heading('Случайный выбор') + `<div class="grid">${rand.map(albumTile).join('')}</div>`;
+  return html;
+}
+
+async function viewLive(seq) {
+  const [npRes, played] = await Promise.all([
+    api('getNowPlaying').catch(() => ({ nowPlaying: {} })),
+    nd('album', { params: { _sort: 'play_date', _order: 'DESC', _end: 12 } }).catch(() => []),
+  ]);
+  if (seq !== state.serial) return null;
+  const entries = npRes?.nowPlaying?.entry || [];
+  state.nowPlaying = entries;
+  updateLiveIndicators(entries);
+  state.liveSig = nowPlayingSig(entries) + '#' + state.followingUser;
+
+  let html = heading('Сейчас слушают',
+    `${btn('refreshLive', 'refresh-cw', 'Обновить', '', 'Обновить', 'secondary')}${btn('go', 'folder', 'Папки пользователей', 'folders', 'Папки', 'secondary')}`
+  );
+  html += `<div id="liveWrap">` + (entries.length
+    ? liveCardsHtml(entries, false)
+    : empty('Сейчас никто ничего не слушает. Когда кто-то включит трек, он появится здесь автоматически.')) + `</div>`;
+
+  const recentPlayed = (played || []).filter(a => a.playCount > 0);
+  if (recentPlayed.length) {
+    html += heading('Недавно слушали в библиотеке') + `<div class="grid">${recentPlayed.slice(0, 12).map(albumTile).join('')}</div>`;
+  }
   return html;
 }
 
@@ -1628,11 +1798,9 @@ async function openActivity() {
     </div>`;
   }
   html += `<h3 style="margin-bottom:8px">Сейчас слушают</h3>`;
-  html += entries.length ? `<div class="data-list">` + entries.map(e => `<div class="data-row">
-    ${coverHtml(e.coverArt, 'music-2', 120)}
-    <div class="grow"><b>${esc(e.title)}</b><small>${esc(e.artist)} · ${esc(e.username)} (${esc(e.playerName || '')})</small></div>
-    <span class="meta">${e.minutesAgo || 0} мин.</span>
-  </div>`).join('') + `</div>` : empty('Сейчас никто не слушает');
+  state.nowPlaying = entries;
+  updateLiveIndicators(entries, Boolean(st.scanning));
+  html += entries.length ? liveCardsHtml(entries, false) : empty('Сейчас никто не слушает');
   dialog('Активность', html);
 }
 $('activityBtn').onclick = safe(openActivity);
@@ -1766,6 +1934,15 @@ document.addEventListener('click', safe(async e => {
 
   if (act === 'theme') return applyTheme(val);
   if (act === 'go') return go(val);
+  if (act === 'refreshLive') return checkActivityDot();
+  if (act === 'playNowItem') {
+    const entry = state.nowPlaying.find(x => x.id === val);
+    return playBySongId(val, entry?.albumId || '');
+  }
+  if (act === 'followUser') {
+    if (modal.open) modal.close();
+    return setFollowUser(val);
+  }
   if (act === 'retry') return route();
   if (act === 'close') return modal.close();
   if (act === 'shortcuts') return openShortcuts();
@@ -2236,7 +2413,8 @@ document.addEventListener('keydown', e => {
   }
 });
 
-// Close lightbox
+// Close lightbox & unfollow
+$('unfollowBtn').onclick = () => setFollowUser('');
 $('closeLightbox').onclick = () => { $('lightbox').hidden = true; };
 $('lightbox').onclick = e => { if (e.target === $('lightbox')) $('lightbox').hidden = true; };
 

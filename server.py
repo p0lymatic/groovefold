@@ -439,7 +439,9 @@ async def static_headers(req, handler):
         resp.headers.setdefault("Content-Security-Policy", STATIC_CSP)
         resp.headers.setdefault("Referrer-Policy", "no-referrer")
         resp.headers.setdefault("X-Content-Type-Options", "nosniff")
-        if req.path in ("/", "/index.html") or req.path.endswith((".js", ".css")):
+        if req.path in ("/", "/index.html"):
+            resp.headers.setdefault("Cache-Control", "no-cache, no-store, must-revalidate")
+        elif req.path.endswith((".js", ".css")):
             resp.headers.setdefault("Cache-Control", "no-cache")
     elif req.path.startswith("/api/") or not SERVE_STATIC:
         resp.headers.setdefault("Cache-Control", "private, no-store")

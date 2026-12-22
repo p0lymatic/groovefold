@@ -159,6 +159,7 @@ kbd {
   font-size: 18px;
   font-weight: 600;
   letter-spacing: -0.01em;
+  flex-shrink: 0;
 }
 .brand svg { width: 22px; height: 22px; color: var(--accent); stroke-width: 2.2; }
 
@@ -484,7 +485,49 @@ nav button.active svg { color: var(--accent); }
   gap: 4px;
   min-width: 0;
 }
-#activityBtn { position: relative; }
+#activityBtn { position: relative; gap: 6px; }
+.live-count, .nav-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  font: 500 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-radius: 99px;
+  font-variant-numeric: tabular-nums;
+}
+.nav-count { margin-left: auto; }
+.follow-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 4px 0 10px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--fg);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-ctl);
+  white-space: nowrap;
+}
+.follow-pill .dot-inline {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
+}
+.follow-pill button {
+  padding: 2px;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--r-sm);
+}
+.follow-pill button svg { width: 14px; height: 14px; }
 .dot-live {
   position: absolute;
   top: 6px;
@@ -598,7 +641,7 @@ main {
   box-shadow: inset 0 1px 0 var(--line);
 }
 
-/* Now Playing Live Strip */
+/* Now Playing Live Strip & Grid */
 .np-strip {
   display: flex;
   gap: 12px;
@@ -606,18 +649,50 @@ main {
   padding-bottom: 4px;
   margin-bottom: 24px;
 }
-.np-card {
-  display: flex;
-  align-items: center;
+.live-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
   gap: 12px;
-  min-width: 240px;
-  max-width: 320px;
-  padding: 12px;
+  margin-bottom: 28px;
+}
+.np-card, .live-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
   border-radius: var(--r-card);
   background: var(--surface);
   border: 1px solid var(--line);
+  min-width: 0;
 }
+.np-card {
+  min-width: 280px;
+  max-width: 340px;
+  flex-shrink: 0;
+}
+.live-card-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.live-card-top .cover { width: 52px; height: 52px; border-radius: var(--r-sm); }
 .np-card .cover { width: 44px; height: 44px; }
+.live-who { color: var(--muted); font-size: 12px; }
+.live-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.live-card-actions .primary,
+.live-card-actions .secondary,
+.live-card-actions .danger {
+  min-height: 32px;
+  height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+}
 
 /* Grid & Tiles */
 .grid {
@@ -635,6 +710,7 @@ main {
   min-width: 0;
   position: relative;
   border-radius: var(--r-card);
+  cursor: pointer;
   animation: view-rise var(--t-slow) var(--ease) both;
 }
 .tile:nth-child(2) { animation-delay: 40ms; }
@@ -1401,6 +1477,9 @@ pre.raw-tags {
   #workspace > header { height: 56px; padding: 0 12px; gap: 8px; }
   .search { flex: 1; width: auto; }
   .search-hint, #username, #keysBtn { display: none; }
+  .follow-pill { max-width: 140px; }
+  #followLabel { overflow: hidden; text-overflow: ellipsis; }
+  .nav-count { display: none; }
   main { padding: 16px 16px 40px; }
   aside:not(#drawer) {
     position: fixed;
