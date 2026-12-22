@@ -487,7 +487,7 @@ nav button.active, #lists button.active {
   box-shadow: inset 0 1px 0 var(--line);
 }
 nav button.active svg, #lists button.active svg { color: var(--accent); }
-nav button svg, #lists button svg, .classic svg { color: var(--muted); }
+nav button svg, nav button .soulMark, #lists button svg, .classic svg { color: var(--muted); }
 nav button.active svg { color: var(--accent); }
 
 #lists {
@@ -1685,12 +1685,13 @@ pre.raw-tags {
 .soulMark {
   display: inline-block;
   flex: none;
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   background: currentColor;
   mask: url(soulseek.svg) center / contain no-repeat;
 }
 .head .soulMark { width: 1em; height: 1em; vertical-align: -0.12em; margin-right: 8px; }
+nav button .soulMark { mask-size: 16px 16px; }
 nav button.active .soulMark { color: var(--accent); }
 
 /* Apple Music library */
